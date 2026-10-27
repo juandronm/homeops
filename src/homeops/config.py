@@ -1,0 +1,60 @@
+"""Application settings, loaded from environment variables and `.env`."""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Local model server (Ollama, OpenAI-compatible API)
+    llm_base_url: str = "http://localhost:11434/v1"
+    llm_api_key: SecretStr = SecretStr("ollama")  # Ollama ignores it, the client needs one
+    llm_model: str = "qwen3:8b"
+    router_model: str = "qwen3:8b"
+    llm_context_tokens: int = Field(default=8192, gt=0)
+    llm_timeout_seconds: float = Field(default=300.0, gt=0)
+    vision_model: str = "qwen2.5vl:7b"
+    embed_model: str = "bge-m3"
+    embed_device: Literal["cpu", "cuda"] = "cpu"
+
+    # Storage
+    database_url: str = "postgresql+psycopg://homeops:homeops@localhost:5432/homeops"
+
+    # Observability (optional: tracing is enabled only when both keys are set)
+    langfuse_host: str = "http://localhost:3000"
+    langfuse_public_key: SecretStr | None = None
+    langfuse_secret_key: SecretStr | None = None
+
+    # Chat interface (needed from Phase 1)
+    telegram_bot_token: SecretStr | None = None
+
+    # Price data
+    price_providers: list[str] = ["mock"]
+
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    @field_validator(
+        "langfuse_public_key", "langfuse_secret_key", "telegram_bot_token", mode="before"
+    )
+    @classmethod
+    def _empty_secret_is_none(cls, value: object) -> object:
+        # `KEY=` in .env arrives as "", which should mean "not configured"
+        return None if value == "" else value
+
+    @property
+    def langfuse_enabled(self) -> bool:
+        return self.langfuse_public_key is not None and self.langfuse_secret_key is not None
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Cached settings instance; call `get_settings.cache_clear()` in tests."""
+    return Settings()
