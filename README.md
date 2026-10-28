@@ -286,7 +286,7 @@ homeops/
 - [x] Structured-output helper: JSON-schema constrained call + Pydantic validation + retry
 - [x] Tool-calling benchmark (20 prompts) on `qwen3:8b`: valid-JSON rate, correct-tool rate, tokens/sec, VRAM used
 - [x] Measure the text ↔ vision model swap time
-- [ ] GitHub Actions: lint + tests
+- [x] GitHub Actions: lint + tests
 
 **Exit:** on the RTX 4060, `qwen3:8b` runs fully on GPU, passes ≥ 90% of the tool-calling benchmark, and a smoke test gets a valid structured response.
 
@@ -409,12 +409,12 @@ homeops/
 
 ## Getting started
 
-> ⚠️ The project is in the planning phase; the commands below describe the intended setup.
+> Phase 0 (foundations) is done: steps 1–5 below work today. Step 6 (migrations and the app) arrives in Phase 1.
 
 ```bash
 # 1. Clone and install
-git clone <repo-url> homeops && cd homeops
-uv sync
+git clone https://github.com/juandronm/homeops.git && cd homeops
+uv sync --all-extras   # extras: langfuse tracing
 
 # 2. Configure
 cp .env.example .env   # then fill in the values below
@@ -425,10 +425,17 @@ cp .env.example .env   # then fill in the values below
 #    and fails unless `ollama ps` shows "100% GPU")
 .\scripts\pull_models.ps1
 
-# 4. Start infrastructure (Postgres + pgvector, Langfuse)
-docker compose up -d
+# 4. Start infrastructure (needs Docker Desktop running)
+docker compose up -d                                # Postgres + pgvector
+docker compose --profile observability up -d        # + Langfuse at http://localhost:3000
 
-# 5. Run migrations and the app
+# 5. Checks (the same lint + tests run in GitHub Actions on every PR)
+uv run ruff check . && uv run ruff format --check . && uv run mypy
+uv run pytest                                       # `llm` tests need Ollama, else skipped
+uv run python -m evals.benchmarks.tool_calling      # tool-calling benchmark (>= 90% to pass)
+uv run python -m evals.benchmarks.model_swap        # text <-> vision swap time
+
+# 6. Run migrations and the app (Phase 1)
 uv run alembic upgrade head
 uv run homeops serve
 ```

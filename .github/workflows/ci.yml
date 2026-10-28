@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: astral-sh/setup-uv@v10.3.0
+        with:
+          version: "0.12.1" # same uv that wrote uv.lock
+          enable-cache: true
+
+      # Python version comes from .python-version; extras so mypy sees langfuse
+      - name: Install
+        run: uv sync --locked --all-extras
+
+      - name: Ruff lint
+        run: uv run ruff check --output-format=github .
+
+      - name: Ruff format
+        run: uv run ruff format --check .
+
+      - name: Mypy
+        run: uv run mypy
+
+      # No GPU / Ollama on CI runners: tests marked `llm` run locally only
+      - name: Tests
+        run: uv run pytest -m "not llm"
