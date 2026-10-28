@@ -17,6 +17,26 @@ jobs:
   lint-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    # Same image as docker-compose.yml; the `db` tests create their own databases on it
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.1-pg16
+        env:
+          POSTGRES_USER: homeops
+          POSTGRES_PASSWORD: homeops
+          POSTGRES_DB: homeops
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U homeops -d homeops"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql+psycopg://homeops:homeops@127.0.0.1:5432/homeops
+
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -38,6 +58,12 @@ jobs:
       - name: Mypy
         run: uv run mypy
 
-      # No GPU / Ollama on CI runners: tests marked `llm` run locally only
+      - name: Migrations are up to date with the models
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+
+      # No GPU / Ollama on CI runners: tests marked `llm` run locally only.
+      # `db` tests run against the Postgres service above.
       - name: Tests
         run: uv run pytest -m "not llm"

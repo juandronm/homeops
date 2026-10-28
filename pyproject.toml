@@ -9,11 +9,15 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
     "httpx>=0.28.1",
     "langchain-core>=1.7.0",
     "langchain-openai>=1.7.3",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.6",
     "pydantic>=2.14.1",
     "pydantic-settings>=2.16.1",
+    "sqlalchemy>=2.1.6",
 ]
 
 [project.scripts]
@@ -45,7 +49,7 @@ src = ["src", "tests"]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "ASYNC"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["homeops", "evals"]
+known-first-party = ["homeops", "evals", "tests"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -60,4 +64,5 @@ pythonpath = ["."]  # so tests can import `evals`
 addopts = "-ra --strict-markers"
 markers = [
     "llm: needs a running local model server (Ollama); skipped otherwise",
+    "db: needs Postgres (docker compose up -d); skipped otherwise",
 ]
