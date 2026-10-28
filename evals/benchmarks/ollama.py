@@ -6,6 +6,7 @@ import subprocess
 import threading
 from dataclasses import dataclass
 from datetime import datetime
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -21,8 +22,14 @@ def native_base_url() -> str:
     return get_settings().llm_base_url.rstrip("/").removesuffix("/v1")
 
 
-def ollama_post(path: str, payload: dict[str, Any], timeout: float = 300) -> dict[str, Any]:
-    response = httpx.post(f"{native_base_url()}{path}", json=payload, timeout=timeout)
+@cache
+def _client() -> httpx.Client:
+    """One shared connection, so timings do not include connection setup."""
+    return httpx.Client(base_url=native_base_url(), timeout=300)
+
+
+def ollama_post(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    response = _client().post(path, json=payload)
     response.raise_for_status()
     data: dict[str, Any] = response.json()
     return data
@@ -41,7 +48,7 @@ class LoadedModel:
 
 def loaded_models() -> list[LoadedModel]:
     """Models in memory now (`ollama ps`)."""
-    response = httpx.get(f"{native_base_url()}/api/ps", timeout=10)
+    response = _client().get("/api/ps")
     response.raise_for_status()
     return [
         LoadedModel(m["name"], m["size"] / 2**20, m.get("size_vram", 0) / 2**20)
