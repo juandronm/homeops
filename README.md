@@ -283,7 +283,7 @@ homeops/
 - [x] Docker Compose: Postgres + pgvector, Langfuse
 - [x] `scripts/pull_models.ps1` to fetch the default models
 - [x] `llm/` client wrapper (OpenAI-compatible) with latency / token logging and Langfuse tracing
-- [ ] Structured-output helper: JSON-schema constrained call + Pydantic validation + retry
+- [x] Structured-output helper: JSON-schema constrained call + Pydantic validation + retry
 - [ ] Tool-calling benchmark (20 prompts) on `qwen3:8b`: valid-JSON rate, correct-tool rate, tokens/sec, VRAM used
 - [ ] Measure the text ↔ vision model swap time
 - [ ] GitHub Actions: lint + tests
