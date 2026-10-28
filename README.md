@@ -282,7 +282,7 @@ homeops/
 - [x] Install Ollama on Windows, apply the recommended `OLLAMA_*` settings, confirm it uses the RTX 4060 (`ollama ps` shows `100% GPU`)
 - [x] Docker Compose: Postgres + pgvector, Langfuse
 - [x] `scripts/pull_models.ps1` to fetch the default models
-- [ ] `llm/` client wrapper (OpenAI-compatible) with latency / token logging and Langfuse tracing
+- [x] `llm/` client wrapper (OpenAI-compatible) with latency / token logging and Langfuse tracing
 - [ ] Structured-output helper: JSON-schema constrained call + Pydantic validation + retry
 - [ ] Tool-calling benchmark (20 prompts) on `qwen3:8b`: valid-JSON rate, correct-tool rate, tokens/sec, VRAM used
 - [ ] Measure the text ↔ vision model swap time
