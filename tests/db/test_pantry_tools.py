@@ -65,10 +65,65 @@ def test_add_items_uses_defaults(session: Session, hid: int) -> None:
     milk, chicken = result.items
     assert (milk.name, milk.quantity, milk.location) == ("Leche entera", 2.0, Location.FRIDGE)
     assert chicken.location is Location.FREEZER  # per-item location wins
-    assert milk.expires_at is None and milk.days_left is None
+    # No date given: estimated from the shelf-life table for where it is kept
+    assert (milk.days_left, milk.expiry_estimated) == (90, True)
+    assert (chicken.days_left, chicken.expiry_estimated) == (270, True)
     item = session.get_one(PantryItem, milk.id)
     assert item.purchased_at == TODAY
     assert item.household_id == hid
+
+
+def test_add_items_puts_items_in_their_usual_place(session: Session, hid: int) -> None:
+    result = add_items(
+        session,
+        hid,
+        AddItemsArgs(
+            items=[
+                NewItem(name="Leche fresca", quantity=1, unit=Unit.L),
+                NewItem(name="Atún en aceite", quantity=3, unit=Unit.UNIT),
+                NewItem(name="Yogur", quantity=4, unit=Unit.UNIT, expires_at=date(2026, 11, 5)),
+            ]
+        ),
+        today=TODAY,
+    )
+
+    milk, tuna, yogurt = result.items
+    assert (milk.location, milk.days_left) == (Location.FRIDGE, 7)
+    assert (tuna.location, tuna.days_left) == (Location.PANTRY, 730)
+    # A printed date is kept as is and not flagged as an estimate
+    assert (yogurt.location, yogurt.expires_at, yogurt.expiry_estimated) == (
+        Location.FRIDGE,
+        date(2026, 11, 5),
+        False,
+    )
+
+
+def test_add_items_unknown_product(session: Session, hid: int) -> None:
+    [plain] = add_items(
+        session,
+        hid,
+        AddItemsArgs(items=[NewItem(name="Sobrasada", quantity=1, unit=Unit.UNIT)]),
+        today=TODAY,
+    ).items
+    [classified] = add_items(
+        session,
+        hid,
+        AddItemsArgs(items=[NewItem(name="Sobrasada", quantity=1, unit=Unit.UNIT)]),
+        today=TODAY,
+        classify=lambda name: "embutido",
+    ).items
+
+    # Without a classifier: pantry, no date. With one: the category's numbers.
+    assert (plain.location, plain.expires_at, plain.expiry_estimated) == (
+        Location.PANTRY,
+        None,
+        False,
+    )
+    assert (classified.location, classified.days_left, classified.expiry_estimated) == (
+        Location.FRIDGE,
+        30,
+        True,
+    )
 
 
 def test_add_items_merges_identical_packs_only(session: Session, hid: int) -> None:
@@ -245,3 +300,28 @@ def test_household_today_uses_household_timezone(session: Session) -> None:
     session.flush()
 
     assert household_today(session, ahead.id) > household_today(session, behind.id)
+
+
+def test_add_items_counts_expiry_from_the_purchase_date(session: Session, hid: int) -> None:
+    sunday = date(2026, 10, 25)
+    [milk] = add_items(
+        session,
+        hid,
+        AddItemsArgs(
+            items=[NewItem(name="Leche fresca", quantity=1, unit=Unit.L)], purchased_at=sunday
+        ),
+        today=TODAY,
+    ).items
+    [eggs] = add_items(  # a misread date in the future counts as today
+        session,
+        hid,
+        AddItemsArgs(
+            items=[NewItem(name="Huevos", quantity=6, unit=Unit.UNIT)],
+            purchased_at=date(2027, 1, 1),
+        ),
+        today=TODAY,
+    ).items
+
+    assert milk.expires_at == date(2026, 11, 1)  # 7 days after Sunday, not after today
+    assert session.get_one(PantryItem, milk.id).purchased_at == sunday
+    assert session.get_one(PantryItem, eggs.id).purchased_at == TODAY

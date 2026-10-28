@@ -44,6 +44,16 @@ def matches(query: str, name: str) -> bool:
     return _contained(q, n) or _contained(n, q)
 
 
+def contains(name: str, phrase: str) -> bool:
+    """One-way: every word of `phrase` is in `name` ("pechuga de pollo" contains "pollo")."""
+    return _contained(_words(phrase), _words(name))
+
+
+def word_count(text: str) -> int:
+    """Meaningful words (stopwords skipped): how specific a keyword is."""
+    return len(_words(text))
+
+
 def same_name(a: str, b: str) -> bool:
     """Same product name, ignoring case, accents and plurals."""
     wa, wb = _words(a), _words(b)

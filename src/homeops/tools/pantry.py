@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from homeops.db.models import Household, Location, PantryItem, Unit
+from homeops.tools.expiry import Classifier, EstimateExpiryArgs, estimate_expiry
 from homeops.tools.matching import matches, same_name
 from homeops.units import compatible, convert
 
@@ -42,6 +43,9 @@ class AddItemsArgs(BaseModel):
 
     items: list[NewItem] = Field(min_length=1)
     location: Location | None = Field(default=None, description="Where the items are stored")
+    purchased_at: date | None = Field(
+        default=None, description="Purchase date (YYYY-MM-DD) if not today, e.g. from a receipt"
+    )
 
 
 class ConsumeItemArgs(BaseModel):
@@ -181,23 +185,41 @@ def _capitalise(name: str) -> str:
 
 
 def add_items(
-    session: Session, household_id: int, args: AddItemsArgs, today: date | None = None
+    session: Session,
+    household_id: int,
+    args: AddItemsArgs,
+    today: date | None = None,
+    *,
+    classify: Classifier | None = None,
 ) -> AddItemsResult:
-    """Add items; a pack identical to one already there (name, unit, place, expiry) is merged."""
+    """Add items; a pack identical to one already there (name, unit, place, expiry) is merged.
+
+    A missing location or expiry date is filled in from the shelf-life table
+    (`classify` handles names the table does not know); estimated dates are flagged.
+    """
     today = today or household_today(session, household_id)
+    bought = min(args.purchased_at or today, today)  # a misread future date means today
     existing = _items(session, household_id)
     touched: list[PantryItem] = []
 
     for new in args.items:
-        location = new.location or args.location or Location.PANTRY
+        location = new.location or args.location
+        expires_at, estimated = new.expires_at, False
+        if location is None or expires_at is None:
+            guess = estimate_expiry(
+                EstimateExpiryArgs(name=new.name, location=location), bought, classify=classify
+            )
+            location = guess.location
+            if expires_at is None and guess.expires_at is not None:
+                expires_at, estimated = guess.expires_at, True
+
         quantity = Decimal(str(new.quantity)).quantize(_STEP)
         same = next(
             (
                 item
                 for item in existing
                 if same_name(item.name, new.name)
-                and (item.unit, item.location, item.expires_at)
-                == (new.unit, location, new.expires_at)
+                and (item.unit, item.location, item.expires_at) == (new.unit, location, expires_at)
             ),
             None,
         )
@@ -210,9 +232,9 @@ def add_items(
                 quantity=quantity,
                 unit=new.unit,
                 location=location,
-                purchased_at=today,
-                expires_at=new.expires_at,
-                expiry_estimated=False,
+                purchased_at=bought,
+                expires_at=expires_at,
+                expiry_estimated=estimated,
             )
             session.add(same)
             existing.append(same)
