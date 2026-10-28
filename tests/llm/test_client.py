@@ -24,7 +24,7 @@ def test_chat_model_uses_settings(settings: Settings) -> None:
     model = get_chat_model(settings=settings)
 
     assert model.model_name == "qwen3:8b"
-    assert model.openai_api_base == "http://localhost:11434/v1"
+    assert model.openai_api_base == "http://127.0.0.1:11434/v1"
     assert model.temperature == 0.0
     assert model.max_retries == 2
     assert model.reasoning_effort == "none"  # qwen3 thinking off by default

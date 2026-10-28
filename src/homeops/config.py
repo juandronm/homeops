@@ -15,7 +15,9 @@ class Settings(BaseSettings):
     )
 
     # Local model server (Ollama, OpenAI-compatible API)
-    llm_base_url: str = "http://localhost:11434/v1"
+    # 127.0.0.1, not localhost: on Windows "localhost" tries IPv6 first and
+    # adds ~2.3 s to every new connection (measured in Phase 0)
+    llm_base_url: str = "http://127.0.0.1:11434/v1"
     llm_api_key: SecretStr = SecretStr("ollama")  # Ollama ignores it, the client needs one
     llm_model: str = "qwen3:8b"
     router_model: str = "qwen3:8b"

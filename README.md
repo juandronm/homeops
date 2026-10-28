@@ -137,7 +137,7 @@ HomeOps is developed and tuned on a **Windows 11 laptop with an NVIDIA GeForce R
 | Role | Model (Q4 quantised) | Approx. VRAM | Runs on | Notes |
 | --- | --- | --- | --- | --- |
 | Supervisor, routing & agents (tool calling) | `qwen3:8b` | ~5–6 GB | GPU | One model for every text task; context window capped at 8k tokens |
-| Receipt vision | `qwen2.5vl:7b` | ~6 GB | GPU, **on demand** | Ollama swaps it in when a photo arrives (a few seconds); OCR fallback: PaddleOCR / docTR |
+| Receipt vision | `qwen2.5vl:7b` | ~6 GB | GPU, **on demand** | Ollama swaps it in when a photo arrives (~9 s, ~6 s to swap back; measured); OCR fallback: PaddleOCR / docTR |
 | Embeddings | `bge-m3` | ~1.2 GB RAM | **CPU** | Keeps the GPU free; fast enough for product matching |
 | Eval judge | `qwen3:8b` (optionally `qwen3:14b`) | — | GPU (14b spills into RAM) | Offline only, so slower runs are acceptable |
 
@@ -285,7 +285,7 @@ homeops/
 - [x] `llm/` client wrapper (OpenAI-compatible) with latency / token logging and Langfuse tracing
 - [x] Structured-output helper: JSON-schema constrained call + Pydantic validation + retry
 - [x] Tool-calling benchmark (20 prompts) on `qwen3:8b`: valid-JSON rate, correct-tool rate, tokens/sec, VRAM used
-- [ ] Measure the text ↔ vision model swap time
+- [x] Measure the text ↔ vision model swap time
 - [ ] GitHub Actions: lint + tests
 
 **Exit:** on the RTX 4060, `qwen3:8b` runs fully on GPU, passes ≥ 90% of the tool-calling benchmark, and a smoke test gets a valid structured response.
@@ -300,6 +300,9 @@ homeops/
 | Decode speed | ~46 tokens/s |
 | Thinking mode on vs off | short answer: ~8.4 s / 277 tokens vs 0.13 s / 3 tokens |
 | Structured-output smoke test (`uv run pytest -m llm`) | passes |
+| Text → vision swap (`uv run python -m evals.benchmarks.model_swap`) | 8.7 s until first vision answer (7.5 s of it loading); vision model 100% GPU |
+| Vision → text swap | 6.2 s (5.8 s loading); warm text call 0.18 s |
+| `localhost` vs `127.0.0.1` on Windows | `localhost` adds ~2.3 s per new connection (tries IPv6 first), so the default URL is `127.0.0.1` |
 
 ### Phase 1 — Inventory agent + Telegram (weeks 2–3)
 
@@ -433,7 +436,7 @@ uv run homeops serve
 `.env` variables:
 
 ```dotenv
-LLM_BASE_URL=http://localhost:11434/v1   # Ollama OpenAI-compatible endpoint
+LLM_BASE_URL=http://127.0.0.1:11434/v1   # Ollama OpenAI-compatible endpoint (127.0.0.1: localhost adds ~2 s per connection on Windows)
 LLM_MODEL=qwen3:8b
 ROUTER_MODEL=qwen3:8b                    # same model as agents on 8 GB GPUs
 LLM_CONTEXT_TOKENS=8192                  # keeps qwen3:8b inside 8 GB VRAM
