@@ -44,15 +44,19 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "ASYNC"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["homeops", "evals"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
-files = ["src", "tests"]
+files = ["src", "tests", "evals"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # so tests can import `evals`
 addopts = "-ra --strict-markers"
 markers = [
     "llm: needs a running local model server (Ollama); skipped otherwise",

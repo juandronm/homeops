@@ -284,11 +284,22 @@ homeops/
 - [x] `scripts/pull_models.ps1` to fetch the default models
 - [x] `llm/` client wrapper (OpenAI-compatible) with latency / token logging and Langfuse tracing
 - [x] Structured-output helper: JSON-schema constrained call + Pydantic validation + retry
-- [ ] Tool-calling benchmark (20 prompts) on `qwen3:8b`: valid-JSON rate, correct-tool rate, tokens/sec, VRAM used
+- [x] Tool-calling benchmark (20 prompts) on `qwen3:8b`: valid-JSON rate, correct-tool rate, tokens/sec, VRAM used
 - [ ] Measure the text ↔ vision model swap time
 - [ ] GitHub Actions: lint + tests
 
 **Exit:** on the RTX 4060, `qwen3:8b` runs fully on GPU, passes ≥ 90% of the tool-calling benchmark, and a smoke test gets a valid structured response.
+
+**Phase 0 results (RTX 4060 Laptop, 8 GB, Ollama 0.40, thinking off):**
+
+| Check | Result |
+| --- | --- |
+| `qwen3:8b` on GPU | 100% GPU, 5.4 GB model, 5.5 GB peak VRAM used |
+| Tool-calling benchmark (`uv run python -m evals.benchmarks.tool_calling`) | 20/20 pass: valid JSON 100%, correct tool 100%, key args 100% |
+| Latency per tool call | median 0.78 s, max 3.1 s (longest: plain-text answers) |
+| Decode speed | ~46 tokens/s |
+| Thinking mode on vs off | short answer: ~8.4 s / 277 tokens vs 0.13 s / 3 tokens |
+| Structured-output smoke test (`uv run pytest -m llm`) | passes |
 
 ### Phase 1 — Inventory agent + Telegram (weeks 2–3)
 
