@@ -335,6 +335,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "sqlalchemy" },
+    { name = "tzdata" },
 ]
 
 [package.optional-dependencies]
@@ -362,6 +363,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.14.1" },
     { name = "pydantic-settings", specifier = ">=2.16.1" },
     { name = "sqlalchemy", specifier = ">=2.1.6" },
+    { name = "tzdata", specifier = ">=2026.5" },
 ]
 provides-extras = ["observability"]
 

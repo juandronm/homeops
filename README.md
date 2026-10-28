@@ -307,7 +307,7 @@ homeops/
 ### Phase 1 — Inventory agent + Telegram (weeks 2–3)
 
 - [x] DB schema + Alembic migrations (households, members, products, pantry_items)
-- [ ] Pantry tools: add / consume / remove / list / expiring
+- [x] Pantry tools: add / consume / remove / list / expiring
 - [ ] Shelf-life table + `estimate_expiry`
 - [ ] Receipt parsing: Qwen-VL → JSON items, OCR fallback, confirm/correct flow in chat
 - [ ] Telegram bot: `/start` (create household), text messages, photo upload
