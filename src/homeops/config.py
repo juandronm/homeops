@@ -31,8 +31,9 @@ class Settings(BaseSettings):
     embed_model: str = "bge-m3"
     embed_device: Literal["cpu", "cuda"] = "cpu"
 
-    # Storage
-    database_url: str = "postgresql+psycopg://homeops:homeops@localhost:5432/homeops"
+    # Storage (127.0.0.1 for the same reason as above: via localhost, each new
+    # Postgres connection waits for the IPv6 attempt to time out)
+    database_url: str = "postgresql+psycopg://homeops:homeops@127.0.0.1:5432/homeops"
 
     # Observability (optional: tracing is enabled only when both keys are set)
     langfuse_host: str = "http://localhost:3000"

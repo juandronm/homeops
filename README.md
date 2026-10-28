@@ -306,7 +306,7 @@ homeops/
 
 ### Phase 1 — Inventory agent + Telegram (weeks 2–3)
 
-- [ ] DB schema + Alembic migrations (households, members, products, pantry_items)
+- [x] DB schema + Alembic migrations (households, members, products, pantry_items)
 - [ ] Pantry tools: add / consume / remove / list / expiring
 - [ ] Shelf-life table + `estimate_expiry`
 - [ ] Receipt parsing: Qwen-VL → JSON items, OCR fallback, confirm/correct flow in chat
@@ -409,7 +409,7 @@ homeops/
 
 ## Getting started
 
-> Phase 0 (foundations) is done: steps 1–5 below work today. Step 6 (migrations and the app) arrives in Phase 1.
+> Phase 0 (foundations) is done: steps 1–6a below work today. The app itself (`homeops serve`) arrives later in Phase 1.
 
 ```bash
 # 1. Clone and install
@@ -431,12 +431,14 @@ docker compose --profile observability up -d        # + Langfuse at http://local
 
 # 5. Checks (the same lint + tests run in GitHub Actions on every PR)
 uv run ruff check . && uv run ruff format --check . && uv run mypy
-uv run pytest                                       # `llm` tests need Ollama, else skipped
+uv run pytest                                       # `llm` tests need Ollama, `db` tests Postgres; else skipped
 uv run python -m evals.benchmarks.tool_calling      # tool-calling benchmark (>= 90% to pass)
 uv run python -m evals.benchmarks.model_swap        # text <-> vision swap time
 
-# 6. Run migrations and the app (Phase 1)
+# 6a. Create the database tables
 uv run alembic upgrade head
+
+# 6b. Run the app (later in Phase 1)
 uv run homeops serve
 ```
 
@@ -451,7 +453,7 @@ VISION_MODEL=qwen2.5vl:7b                # loaded on demand
 EMBED_MODEL=bge-m3
 EMBED_DEVICE=cpu
 TELEGRAM_BOT_TOKEN=...                   # from @BotFather
-DATABASE_URL=postgresql+psycopg://homeops:homeops@localhost:5432/homeops
+DATABASE_URL=postgresql+psycopg://homeops:homeops@127.0.0.1:5432/homeops   # 127.0.0.1 again: via localhost each connection waits for the IPv6 attempt to time out
 LANGFUSE_HOST=http://localhost:3000
 PRICE_PROVIDERS=mock,mercadona
 ```
