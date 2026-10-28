@@ -1,0 +1,53 @@
+# Shelf life of UNOPENED products, in days from purchase. Conservative, home storage.
+# Sources: USDA FoodKeeper and AESAN guidance, rounded down; Spanish shopping habits
+# (UHT milk and brick juices live in the pantry).
+#
+# keywords: "|"-separated, Spanish and English; case, accents and plurals are ignored.
+# The most specific match wins (most words: "leche fresca" beats "leche").
+# Ties go to the earlier row, so prepared foods are listed before raw ingredients.
+# Empty days = not stored there. default_location must have a value.
+category,keywords,default_location,fridge_days,freezer_days,pantry_days
+platos_preparados,plato preparado|lasana|canelones|tortilla de patatas|gazpacho|salmorejo|hummus|ensalada preparada|sandwich|ready meal,fridge,4,90,
+congelados,congelado|congelada|helado|pizza congelada|frozen|ice cream,freezer,,270,
+pizza_fresca,pizza|masa de pizza|masa de hojaldre|pizza dough,fridge,7,90,
+zumo,zumo|juice,pantry,180,,180
+zumo_fresco,zumo exprimido|zumo natural|fresh juice,fridge,5,90,
+bebidas,agua|refresco|cerveza|vino|cava|tonica|water|soda|beer|wine,pantry,,,365
+bebida_vegetal,leche de avena|leche de soja|leche de almendra|leche de arroz|bebida vegetal|bebida de avena|oat milk|soy milk|almond milk,pantry,90,,180
+leche_fresca,leche fresca|leche pasteurizada|fresh milk,fridge,7,90,
+leche,leche|milk,pantry,90,,90
+yogur,yogur|kefir|natillas|flan|postre lacteo|yoghurt|yogurt|pudding,fridge,21,,
+nata,nata|cream,fridge,14,,
+queso_fresco,queso fresco|queso de burgos|mozzarella|burrata|requeson|ricotta|queso para untar|cottage cheese|cream cheese,fridge,10,,
+queso,queso|cheese,fridge,30,180,
+mantequilla,mantequilla|margarina|butter,fridge,60,270,
+tofu,tofu|seitan|tempeh,fridge,30,90,
+huevos,huevo|egg,fridge,28,,
+fiambre,pavo en lonchas|jamon cocido|jamon york|fiambre|mortadela|sliced ham|deli meat,fridge,10,60,
+embutido,jamon|jamon serrano|chorizo|salchichon|fuet|lomo embuchado|cured ham|salami,fridge,30,90,
+# Fish before meat: in "lomos de rape" the fish name must win over the cut ("lomo")
+pescado_ahumado,salmon ahumado|ahumado|smoked salmon,fridge,14,60,
+marisco,gamba|langostino|mejillon|almeja|calamar|sepia|pulpo|prawn|shrimp|mussel|clam|squid|octopus,fridge,1,180,
+pescado,pescado|merluza|salmon|bacalao|dorada|lubina|sardina|boqueron|atun fresco|trucha|rape|lenguado|caballa|rodaballo|emperador|gallo|pez espada|monkfish|sole|mackerel|turbot|swordfish|fish|cod|hake|sea bass|trout,fridge,2,180,
+salchichas,salchicha|frankfurt|bacon|beicon|panceta|sausage,fridge,7,60,
+carne_picada,carne picada|hamburguesa|albondiga|minced meat|ground beef|burger|meatball,fridge,2,120,
+pollo,pollo|pavo|pechuga|muslo|chicken|turkey,fridge,2,270,
+carne,carne|ternera|cerdo|cordero|filete|lomo|chuleta|solomillo|costilla|beef|pork|lamb|steak|ribs,fridge,4,180,
+conservas,conserva|lata|atun|bonito|sardinas en lata|tomate triturado|garbanzos cocidos|maiz dulce|aceitunas|canned|tinned|tuna|olives,pantry,,,730
+salsas,salsa|tomate frito|ketchup|mayonesa|mostaza|alioli|pesto|sauce|mayonnaise|mustard,pantry,,,365
+pan_de_molde,pan de molde|pan bimbo|pan integral de molde|sliced bread,pantry,,90,10
+pan,pan|barra|baguette|chapata|hogaza|bread,pantry,,90,3
+bolleria,bolleria|croissant|cruasan|magdalena|bizcocho|donut|muffin|cake,pantry,,90,7
+galletas_cereales,galleta|cereales|muesli|copos de avena|tostadas|biscotes|cookie|biscuit|cereal|oats,pantry,,,180
+snacks,chocolate|patatas fritas|frutos secos|almendras|nueces|cacahuetes|pipas|snack|crisps|chips|nuts,pantry,,,180
+pasta_arroz,arroz|pasta|macarrones|espaguetis|fideos|cuscus|quinoa|rice|spaghetti|noodles|couscous,pantry,,,730
+legumbres,lentejas|garbanzos|alubias|judias secas|lentils|chickpeas|beans,pantry,,,730
+basicos,harina|azucar|sal|levadura|especias|pimenton|flour|sugar|salt|yeast|spices,pantry,,,730
+aceite_vinagre,aceite|vinagre|oil|vinegar,pantry,,,540
+cafe_te,cafe|infusion|manzanilla|cacao|cola cao|coffee|tea|cocoa,pantry,,,365
+frutos_rojos,fresa|frambuesa|arandano|mora|cereza|uva|strawberry|raspberry|blueberry|cherry|grape|berries,fridge,5,240,
+fruta,fruta|manzana|pera|naranja|mandarina|limon|platano|kiwi|melocoton|nectarina|melon|sandia|pina|mango|aguacate|fruit|apple|pear|orange|lemon|banana|peach|pineapple|avocado,pantry,14,240,7
+verdura_hoja,lechuga|espinaca|rucula|canonigos|ensalada|acelga|col|lettuce|spinach|rocket|salad|chard|cabbage,fridge,5,,
+hierbas,perejil|cilantro|albahaca|hierbabuena|parsley|coriander|basil|mint,fridge,5,,
+verdura,verdura|tomate|tomate pera|tomate cherry|tomate rama|pimiento|calabacin|berenjena|zanahoria|brocoli|coliflor|pepino|judias verdes|puerro|champinon|seta|vegetable|tomato|pepper|courgette|zucchini|aubergine|eggplant|carrot|broccoli|cauliflower|cucumber|leek|mushroom,fridge,7,240,
+tuberculos,patata|cebolla|ajo|boniato|potato|onion|garlic|sweet potato,pantry,,,30

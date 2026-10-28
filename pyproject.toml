@@ -14,10 +14,12 @@ dependencies = [
     "langchain-core>=1.7.0",
     "langchain-openai>=1.7.3",
     "pgvector>=0.5.1",
+    "pillow>=13.0.0",
     "psycopg[binary]>=3.3.6",
     "pydantic>=2.14.1",
     "pydantic-settings>=2.16.1",
     "sqlalchemy>=2.1.6",
+    "tzdata>=2026.5",
 ]
 
 [project.scripts]

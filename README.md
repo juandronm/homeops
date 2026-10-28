@@ -116,8 +116,8 @@ flowchart TD
 
 ### Agent details
 
-- **Receipt parsing:** the photo goes to a local vision model (Qwen-VL), which returns a JSON-schema-constrained list of `{name, quantity, unit, price, store, date}`. Low-confidence results fall back to classic OCR (PaddleOCR / docTR) followed by a text LLM. The user can confirm or correct items in chat.
-- **Expiry estimation:** a curated shelf-life table (per category, fridge vs. pantry) comes first. The LLM is the fallback for unknown products, and estimates are flagged as such.
+- **Receipt parsing:** the photo goes to a local vision model (Qwen-VL), which transcribes each line into a JSON-schema-constrained `{text, name, count, weight, unit price, line total}`. Code does the arithmetic and the checks: pack sizes come from the printed text ("33CL" → 330 ml), counts and weights are recomputed from the prices (which the model reads best), and lines whose numbers disagree are marked ❓. Nothing reaches the pantry until the user confirms or corrects the list in chat. An OCR fallback (e.g. RapidOCR) is planned if real receipts show reading errors.
+- **Expiry estimation:** a curated shelf-life table (`src/homeops/data/shelf_life.csv`, ~45 categories, fridge / freezer / pantry) gives every number. For products it doesn't know, the LLM only picks one of the table's categories (schema-constrained), so it can never invent a shelf life. Estimated dates are flagged as such.
 - **Price data (Spain):** each store sits behind a `PriceProvider` interface.
   - `MockPriceProvider`: deterministic fixtures for tests and demos
   - `MercadonaProvider`: Mercadona's public, unofficial web-shop JSON API (`tienda.mercadona.es/api`), cached and rate-limited
@@ -256,11 +256,11 @@ homeops/
 │   ├── vision/                # receipt parsing (VL model + OCR fallback)
 │   ├── optimisation/          # deterministic cart optimiser, unit-price logic
 │   ├── db/                    # SQLAlchemy models, repositories, Alembic migrations
+│   ├── data/
+│   │   └── shelf_life.csv     # curated shelf life per category (fridge / freezer / pantry)
 │   ├── bot/                   # Telegram handlers, inline keyboards
 │   ├── api/                   # FastAPI app, webhook
 │   └── scheduler/             # proactive jobs
-├── data/
-│   └── shelf_life.csv         # expiry heuristics per category
 ├── evals/
 │   ├── datasets/              # receipts, routing prompts, planning scenarios
 │   └── run_evals.py
@@ -307,11 +307,29 @@ homeops/
 ### Phase 1 — Inventory agent + Telegram (weeks 2–3)
 
 - [x] DB schema + Alembic migrations (households, members, products, pantry_items)
-- [ ] Pantry tools: add / consume / remove / list / expiring
-- [ ] Shelf-life table + `estimate_expiry`
+- [x] Pantry tools: add / consume / remove / list / expiring
+- [x] Shelf-life table + `estimate_expiry`
 - [ ] Receipt parsing: Qwen-VL → JSON items, OCR fallback, confirm/correct flow in chat
+  - [x] Synthetic receipts with answer keys (`uv run python -m evals.synth_receipts`): Mercadona / Lidl / Dia layouts, half with phone-photo damage
+  - [x] Qwen-VL parser + code-side checks (pack sizes from the printed text, count = line total ÷ unit price, weight = total ÷ €/kg, Spanish dates)
+  - [x] Receipt draft: summary for chat, ❓ on doubtful lines, remove / update / add corrections, confirm → `add_items`
+  - [x] Benchmark: `uv run python -m evals.benchmarks.receipts`
+  - [ ] OCR fallback: deferred until real receipts show the vision model misreading text (on synthetic ones it finds 100% of lines)
+  - [ ] Chat side of confirm/correct: arrives with the Telegram bot and the inventory agent
 - [ ] Telegram bot: `/start` (create household), text messages, photo upload
 - [ ] Inventory agent as a single-agent LangGraph graph
+
+**Receipt benchmark so far (12 synthetic receipts, 120 lines, `qwen2.5vl:7b`):**
+
+| Check | Result |
+| --- | --- |
+| Lines found / none invented | 100% / 100% |
+| Store, date, total | 100% |
+| Pantry quantity right | 92% (clean 93%, photo 92%) |
+| Line price right | 92% |
+| Food vs non-food | 100% |
+| Wrong quantities marked ❓ for the user | 56% |
+| Time per receipt | median 17 s, max 32 s (plus ~9 s model swap) |
 
 **Exit:** send a photo of a Mercadona receipt in Telegram → pantry updated with items and expiry dates; "what expires this week?" answers correctly.
 
