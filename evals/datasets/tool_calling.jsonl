@@ -1,0 +1,20 @@
+{"id": "add-01", "prompt": "Compré 2 litros de leche y una docena de huevos", "tool": "add_items", "args": {"items": ["leche", "huevo"]}}
+{"id": "add-02", "prompt": "I just bought 1 kg of chicken breast, put it in the freezer", "tool": "add_items", "args": {"items": ["chicken|pollo"], "location": "freezer"}}
+{"id": "add-03", "prompt": "Añade 3 latas de atún a la despensa", "tool": "add_items", "args": {"items": ["atun|tuna"], "location": "pantry"}}
+{"id": "consume-01", "prompt": "Nos hemos terminado la leche", "tool": "consume_item", "args": {"name": "leche|milk"}}
+{"id": "consume-02", "prompt": "We used 200 g of rice for dinner", "tool": "consume_item", "args": {"name": "rice|arroz", "quantity": 200}}
+{"id": "consume-03", "prompt": "Me he comido dos yogures", "tool": "consume_item", "args": {"name": "yogur", "quantity": 2}}
+{"id": "expiring-01", "prompt": "¿Qué caduca esta semana?", "tool": "get_expiring", "args": {"days": 7}}
+{"id": "expiring-02", "prompt": "Anything going off in the next 3 days?", "tool": "get_expiring", "args": {"days": 3}}
+{"id": "expiring-03", "prompt": "¿Hay algo que caduque mañana?", "tool": "get_expiring", "args": {"days": 1}}
+{"id": "search-01", "prompt": "¿Cuánto cuesta el aceite de oliva en Mercadona?", "tool": "search_products", "args": {"store": "mercadona", "query": "aceite|olive"}}
+{"id": "search-02", "prompt": "Find oat milk at Lidl", "tool": "search_products", "args": {"store": "lidl", "query": "oat|avena"}}
+{"id": "search-03", "prompt": "Busca pañales en Carrefour", "tool": "search_products", "args": {"store": "carrefour", "query": "panal|diaper"}}
+{"id": "budget-01", "prompt": "¿Cómo vamos de presupuesto este mes?", "tool": "get_budget_status", "args": {}}
+{"id": "budget-02", "prompt": "How much of the grocery budget is left?", "tool": "get_budget_status", "args": {}}
+{"id": "budget-03", "prompt": "¿Cuánto llevamos gastado en limpieza en septiembre?", "tool": "get_budget_status", "args": {"category": "cleaning", "month": "2026-09"}}
+{"id": "expense-01", "prompt": "Apunta 45,30 € de Mercadona en comida", "tool": "log_expense", "args": {"amount": 45.3, "category": "groceries", "store": "mercadona"}}
+{"id": "expense-02", "prompt": "I paid 12 euros for cleaning stuff at Dia", "tool": "log_expense", "args": {"amount": 12, "category": "cleaning", "store": "dia"}}
+{"id": "none-01", "prompt": "Gracias, ¡eres genial!", "tool": null, "args": {}}
+{"id": "none-02", "prompt": "What's a good way to keep fresh basil from wilting?", "tool": null, "args": {}}
+{"id": "none-03", "prompt": "Hola, ¿qué puedes hacer?", "tool": null, "args": {}}
