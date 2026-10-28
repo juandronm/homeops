@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     router_model: str = "qwen3:8b"
     llm_context_tokens: int = Field(default=8192, gt=0)
     llm_timeout_seconds: float = Field(default=300.0, gt=0)
+    llm_max_retries: int = Field(default=2, ge=0)  # transport errors only
+    # qwen3 "thinking" mode. Off by default: on the RTX 4060 it turns a 0.1 s
+    # answer into ~8 s (hundreds of hidden tokens). Turn on per call if needed.
+    llm_reasoning: bool = False
     vision_model: str = "qwen2.5vl:7b"
     embed_model: str = "bge-m3"
     embed_device: Literal["cpu", "cuda"] = "cpu"

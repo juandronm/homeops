@@ -278,11 +278,11 @@ homeops/
 
 ### Phase 0 — Foundations (week 1)
 
-- [ ] Repo setup: uv, ruff, mypy, pre-commit, `.env.example`
-- [ ] Install Ollama on Windows, apply the recommended `OLLAMA_*` settings, confirm it uses the RTX 4060 (`ollama ps` shows `100% GPU`)
-- [ ] Docker Compose: Postgres + pgvector, Langfuse
-- [ ] `scripts/pull_models.ps1` to fetch the default models
-- [ ] `llm/` client wrapper (OpenAI-compatible) with latency / token logging and Langfuse tracing
+- [x] Repo setup: uv, ruff, mypy, pre-commit, `.env.example`
+- [x] Install Ollama on Windows, apply the recommended `OLLAMA_*` settings, confirm it uses the RTX 4060 (`ollama ps` shows `100% GPU`)
+- [x] Docker Compose: Postgres + pgvector, Langfuse
+- [x] `scripts/pull_models.ps1` to fetch the default models
+- [x] `llm/` client wrapper (OpenAI-compatible) with latency / token logging and Langfuse tracing
 - [ ] Structured-output helper: JSON-schema constrained call + Pydantic validation + retry
 - [ ] Tool-calling benchmark (20 prompts) on `qwen3:8b`: valid-JSON rate, correct-tool rate, tokens/sec, VRAM used
 - [ ] Measure the text ↔ vision model swap time
@@ -407,12 +407,9 @@ cp .env.example .env   # then fill in the values below
 
 # 3. Install Ollama for Windows (https://ollama.com/download), set the
 #    OLLAMA_* variables from the "Models" section, then pull the models
-ollama pull qwen3:8b
-ollama pull qwen2.5vl:7b
-ollama pull bge-m3
-
-# Check the model runs fully on the GPU (should show "100% GPU")
-ollama run qwen3:8b "hola" && ollama ps
+#    (reads model names from .env, checks OLLAMA_* vars, warms up qwen3:8b
+#    and fails unless `ollama ps` shows "100% GPU")
+.\scripts\pull_models.ps1
 
 # 4. Start infrastructure (Postgres + pgvector, Langfuse)
 docker compose up -d
