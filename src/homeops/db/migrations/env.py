@@ -14,6 +14,16 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
+# Tables owned by the LangGraph checkpointer (it creates them in `PostgresSaver.setup()`)
+EXTERNAL_TABLES = ("checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations")
+
+
+def include_object(
+    obj: object, name: str | None, type_: str, reflected: bool, compare_to: object
+) -> bool:
+    """Keep autogenerate from proposing to drop tables Alembic does not own."""
+    return not (type_ == "table" and reflected and name in EXTERNAL_TABLES)
+
 
 def _url() -> str:
     # Tests point Alembic at a separate database through `sqlalchemy.url`
@@ -22,7 +32,12 @@ def _url() -> str:
 
 def run_migrations_offline() -> None:
     """`alembic upgrade head --sql`: print the SQL instead of running it."""
-    context.configure(url=_url(), target_metadata=target_metadata, literal_binds=True)
+    context.configure(
+        url=_url(),
+        target_metadata=target_metadata,
+        literal_binds=True,
+        include_object=include_object,
+    )
     with context.begin_transaction():
         context.run_migrations()
 
@@ -30,7 +45,11 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     engine = create_engine(_url(), poolclass=pool.NullPool)
     with engine.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            include_object=include_object,
+        )
         with context.begin_transaction():
             context.run_migrations()
 

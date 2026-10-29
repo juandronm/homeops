@@ -1,0 +1,36 @@
+{"id": "add-01", "message": "He comprado 6 huevos y un litro de zumo de naranja", "expect": {"stock": {"huevos": [18, "unit"], "zumo naranja": [1, "l"]}}}
+{"id": "add-02", "message": "Compré 2 kg de patatas", "expect": {"stock": {"patata": [2, "kg"]}}}
+{"id": "add-03", "message": "Mete 500 g de carne picada en el congelador", "expect": {"stock": {"carne picada": [500, "g"]}, "where": {"carne picada": "freezer"}}}
+{"id": "add-04", "message": "Acabo de comprar 3 latas de atún", "expect": {"stock": {"atun": [3, "unit"]}}}
+{"id": "add-05", "message": "Añade dos bricks de leche entera de 1 litro", "expect": {"stock": {"leche entera": [4, "l"]}}}
+{"id": "use-01", "message": "Me he comido 2 yogures", "expect": {"stock": {"yogur": [2, "unit"]}}}
+{"id": "use-02", "message": "Hemos usado 200 g de arroz para la paella", "expect": {"stock": {"arroz": [0.8, "kg"]}}}
+{"id": "use-03", "message": "Se acabaron los huevos", "expect": {"stock": {"huevos": [0, "unit"]}}}
+{"id": "use-04", "message": "He gastado medio kilo de tomates", "expect": {"stock": {"tomate": [0.5, "kg"]}}}
+{"id": "use-05", "message": "Nos hemos bebido la leche semidesnatada", "expect": {"stock": {"leche semidesnatada": [0, "l"]}}}
+{"id": "use-06", "message": "He usado la pechuga de pollo para la cena", "expect": {"stock": {"pollo": [0, "kg"]}}}
+{"id": "use-07", "message": "gasté 100 gramos de guisantes", "expect": {"stock": {"guisantes": [300, "g"]}}}
+{"id": "use-08", "message": "me he bebido un litro de leche entera", "expect": {"stock": {"leche entera": [1, "l"]}}}
+{"id": "del-01", "message": "Tira el queso rallado, está caducado", "expect": {"stock": {"queso rallado": [0, "g"]}}}
+{"id": "del-02", "message": "El pan de molde se ha puesto malo, lo he tirado", "expect": {"stock": {"pan molde": [0, "unit"]}}}
+{"id": "ask-01", "message": "¿Tengo huevos?", "expect": {"reply": ["12"]}}
+{"id": "ask-02", "message": "¿Cuánta leche queda?", "expect": {"reply": ["entera", "semidesnatada"]}}
+{"id": "ask-03", "message": "¿Qué caduca esta semana?", "expect": {"reply": ["pollo", "pan", "tomate"]}}
+{"id": "ask-04", "message": "¿Qué caduca mañana?", "expect": {"reply": ["pan"], "reply_not": ["pollo", "tomate"]}}
+{"id": "ask-05", "message": "¿Qué hay en el congelador?", "expect": {"reply": ["guisantes"], "reply_not": ["huevo", "arroz"]}}
+{"id": "ask-06", "message": "¿Me queda atún?", "expect": {"reply": ["no"]}}
+{"id": "ask-07", "message": "¿Qué hay en la nevera?", "expect": {"reply": ["yogur", "huevo", "pollo"], "reply_not": ["arroz", "guisantes"]}}
+{"id": "amb-01", "message": "Se ha acabado la leche", "expect": {"reply": ["entera", "semidesnatada"]}}
+{"id": "amb-02", "history": [["user", "Se ha acabado la leche"], ["assistant", "¿Te refieres a la leche entera o a la leche semidesnatada?"]], "message": "la entera", "expect": {"stock": {"leche entera": [0, "l"]}}}
+{"id": "nf-01", "message": "Me he comido el chorizo", "expect": {"reply": ["chorizo"]}}
+{"id": "chat-01", "message": "Hola, ¿qué tal?", "expect": {}}
+{"id": "chat-02", "message": "¡Gracias!", "expect": {}}
+{"id": "mix-01", "message": "He comprado 2 kg de naranjas y me he comido 2 yogures", "expect": {"stock": {"naranja": [2, "kg"], "yogur": [2, "unit"]}}}
+{"id": "rec-01", "receipt": true, "message": "quita el 3", "expect": {"receipt": "pending", "receipt_items": {"tomate": [0, "kg"], "leche": [6, "l"]}}}
+{"id": "rec-02", "receipt": true, "message": "el 2 son 3", "expect": {"receipt": "pending", "receipt_items": {"pan barra": [3, "unit"]}}}
+{"id": "rec-03", "receipt": true, "message": "el tomate son 2 kg", "expect": {"receipt": "pending", "receipt_items": {"tomate pera": [2, "kg"]}}}
+{"id": "rec-04", "receipt": true, "message": "añade también una lechuga", "expect": {"receipt": "pending", "receipt_items": {"lechuga": [1, "unit"]}}}
+{"id": "rec-05", "receipt": true, "message": "perfecto, guárdalo", "expect": {"receipt": "gone", "stock": {"leche entera": [8, "l"], "pan barra": [2, "unit"], "tomate": [2.2, "kg"], "yogur": [8, "unit"], "cerveza": [1980, "ml"]}}}
+{"id": "rec-06", "receipt": true, "message": "no lo quiero, cancélalo", "expect": {"receipt": "gone"}}
+{"id": "rec-07", "receipt": true, "message": "quita la cerveza y guárdalo", "expect": {"receipt": "gone", "stock": {"leche entera": [8, "l"], "pan barra": [2, "unit"], "tomate": [2.2, "kg"], "yogur": [8, "unit"], "cerveza": [0, "ml"]}}}
+{"id": "rec-08", "receipt": true, "message": "¿qué caduca esta semana?", "expect": {"receipt": "pending", "reply": ["pollo"]}}

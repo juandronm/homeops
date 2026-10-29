@@ -1,23 +1,27 @@
-"""The bot's handlers with fake Telegram objects, a fake vision model and real Postgres."""
+"""The bot's handlers: fake Telegram objects, fake vision, scripted agent model, real Postgres."""
 
 import asyncio
 from collections.abc import Coroutine
-from contextlib import nullcontext
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from homeops.agents.inventory import InventoryAgent, PendingReceipt
 from homeops.bot import app, messages
 from homeops.db import Location, PantryItem, Unit
 from homeops.vision.receipt import ParsedReceipt, ReceiptLine, ReceiptParse
+from tests.agents.test_inventory_agent import reuse
+from tests.fake_llm import ScriptedModel, call, tools
 
 pytestmark = pytest.mark.db
 
 ME, STRANGER, CHAT = 111, 999, 111
+THREAD = f"telegram:{CHAT}"
 
 
 # ------------------------------------------------------------- fake Telegram
@@ -29,8 +33,16 @@ class Chat:
 
     sent: dict[int, "Message"] = field(default_factory=dict)
 
+    def add(self, text: str, reply_markup: Any = None) -> "Message":
+        message = Message(self, text, reply_markup=reply_markup, message_id=len(self.sent) + 1)
+        self.sent[message.message_id] = message
+        return message
+
     def last(self) -> "Message":
         return self.sent[max(self.sent)]
+
+    def texts(self) -> list[str]:
+        return [m.text or "" for m in self.sent.values()]
 
 
 @dataclass
@@ -44,11 +56,7 @@ class Message:
     chat_id: int = CHAT
 
     async def reply_text(self, text: str, reply_markup: Any = None) -> "Message":
-        reply = Message(
-            self.chat, text, reply_markup=reply_markup, message_id=len(self.chat.sent) + 1
-        )
-        self.chat.sent[reply.message_id] = reply
-        return reply
+        return self.chat.add(text, reply_markup)
 
     async def edit_text(self, text: str, reply_markup: Any = None) -> None:
         self.text, self.reply_markup = text, reply_markup
@@ -57,11 +65,18 @@ class Message:
 @dataclass
 class Bot:
     chat: Chat
+    actions: list[str] = field(default_factory=list)
 
     async def edit_message_text(
         self, text: str, chat_id: int, message_id: int, reply_markup: Any = None
     ) -> None:
         await self.chat.sent[message_id].edit_text(text, reply_markup)
+
+    async def send_message(self, chat_id: int, text: str, reply_markup: Any = None) -> Message:
+        return self.chat.add(text, reply_markup)
+
+    async def send_chat_action(self, chat_id: int, action: str) -> None:
+        self.actions.append(action)
 
 
 @dataclass
@@ -95,19 +110,22 @@ def _receipt(image: bytes) -> ReceiptParse:
             line_total=1.78,
             is_food=True,
         ),
+        ReceiptLine(text="PAN BARRA", name="Pan", line_total=0.65, is_food=True),
         ReceiptLine(text="BOLSA PLASTICO", name="Bolsa", line_total=0.15, is_food=False),
     ]
-    receipt = ParsedReceipt(store="Mercadona", date_text="27/10/2026", lines=lines, total=1.93)
+    receipt = ParsedReceipt(store="Mercadona", date_text="27/10/2026", lines=lines, total=2.58)
     return ReceiptParse(
-        receipt=receipt, source="vision", lines_sum=1.93, totals_match=True, seconds=1
+        receipt=receipt, source="vision", lines_sum=2.58, totals_match=True, seconds=1
     )
 
 
 class Harness:
-    def __init__(self, session: Session, read_receipt: Any = _receipt) -> None:
+    def __init__(self, session: Session, *replies: Any, read_receipt: Any = _receipt) -> None:
         self.session = session
         self.chat = Chat()
         self.reads = 0
+        self.model = ScriptedModel.replying(*replies)
+        self.agent = InventoryAgent(self.model, reuse(session), checkpointer=InMemorySaver())
 
         def read(image: bytes) -> ReceiptParse:
             self.reads += 1
@@ -117,11 +135,13 @@ class Harness:
         deps = app.Deps(
             allowed_users=frozenset({ME}),
             read_receipt=read,
-            sessions=lambda: nullcontext(session),
+            sessions=reuse(session),
+            agent=self.agent,
         )
-        self.context = SimpleNamespace(
-            bot_data={"deps": deps}, chat_data={}, args=[], bot=Bot(self.chat)
-        )
+        self.context = SimpleNamespace(bot_data={"deps": deps}, args=[], bot=Bot(self.chat))
+
+    def pending(self) -> PendingReceipt | None:
+        return self.agent.pending(THREAD)
 
     def send(
         self,
@@ -131,14 +151,14 @@ class Harness:
         text: str | None = None,
         photo: bool = False,
         button: str | None = None,
+        key: str | None = None,
         args: list[str] | None = None,
     ) -> Query | None:
         message = Message(self.chat, text, photo=(Photo(),) if photo else ())
         query = None
         if button is not None:
-            action = button
-            key = next(reversed(self.context.chat_data["drafts"]), "gone")
-            query = Query(f"{action}:{key}")
+            pending = self.pending()
+            query = Query(f"{button}:{key or (pending.key if pending else 'gone')}")
         update = SimpleNamespace(
             effective_user=SimpleNamespace(id=user, full_name="Ana"),
             effective_chat=SimpleNamespace(id=CHAT),
@@ -160,14 +180,15 @@ def bot(session: Session) -> Harness:
     return Harness(session)
 
 
-# -------------------------------------------------------------------- tests
+# ---------------------------------------------------------------- receipts
 
 
 def test_strangers_are_told_their_id_and_nothing_else(bot: Harness) -> None:
     bot.send(app.receipt_photo, user=STRANGER, photo=True)
+    bot.send(app.text_reply, user=STRANGER, text="hola")
 
-    assert bot.chat.last().text == messages.DENIED.format(user_id=STRANGER)
-    assert bot.reads == 0
+    assert bot.chat.texts() == [messages.DENIED.format(user_id=STRANGER)] * 2
+    assert bot.reads == 0 and bot.model.seen == []
 
 
 def test_receipt_photo_shows_draft_with_buttons_then_saves_on_add(bot: Harness) -> None:
@@ -180,58 +201,61 @@ def test_receipt_photo_shows_draft_with_buttons_then_saves_on_add(bot: Harness) 
     assert draft_message.text.endswith(messages.ASK)
     [[add, cancel]] = draft_message.reply_markup.inline_keyboard
     assert (add.text, cancel.text) == ("✅ Añadir", "❌ Cancelar")
+    pending = bot.pending()  # kept in the agent's conversation, not in memory
+    assert pending is not None and pending.message_id == draft_message.message_id
     assert bot.stock() == []  # nothing saved before the user confirms
 
     query = bot.send(app.receipt_button, button="add")
 
     assert query is not None and query.answers == [None]
-    assert bot.stock() == [("Leche entera", 2.0, Unit.L, Location.PANTRY)]  # UHT brick
-    assert draft_message.text.startswith("🧾 Mercadona · 27/10/2026 · 1,93 €\n\n✅ Añadido:")
+    assert bot.stock() == [
+        ("Leche entera", 2.0, Unit.L, Location.PANTRY),  # UHT brick
+        ("Pan", 1.0, Unit.UNIT, Location.PANTRY),
+    ]
+    assert draft_message.text.startswith("🧾 Mercadona · 27/10/2026 · 2,58 €\n\n✅ Añadido:")
     assert draft_message.reply_markup is None  # buttons gone
+    assert bot.pending() is None
+    notes = [
+        m.text for m in bot.agent.graph.get_state(bot.agent._config(THREAD)).values["messages"]
+    ]
+    assert notes[-1] == messages.SAVED_NOTE.format(count=2)  # the model knows it was saved
 
 
-def test_second_tap_does_not_save_twice(bot: Harness) -> None:
+def test_old_buttons_and_double_taps_save_nothing_more(bot: Harness) -> None:
     bot.send(app.receipt_photo, photo=True)
-    key = next(iter(bot.context.chat_data["drafts"]))
+    first = bot.pending()
+    assert first is not None and first.message_id is not None
+    bot.send(app.receipt_photo, photo=True)  # a second photo replaces the first
+
+    assert (bot.chat.sent[first.message_id].text or "").endswith(messages.REPLACED)
+    stale = bot.send(app.receipt_button, button="add", key=first.key)
+    assert stale is not None and stale.answers == [messages.NOT_PENDING]
+    assert bot.stock() == []
+
     bot.send(app.receipt_button, button="add")
-
-    late = Query(f"add:{key}")
-    update = SimpleNamespace(
-        effective_user=SimpleNamespace(id=ME, full_name="Ana"),
-        effective_chat=SimpleNamespace(id=CHAT),
-        effective_message=None,
-        callback_query=late,
-    )
-    asyncio.run(app.receipt_button(update, bot.context))  # type: ignore[arg-type]
-
-    assert late.answers == [messages.NOT_PENDING]
-    assert len(bot.stock()) == 1
+    late = bot.send(app.receipt_button, button="add", key="whatever")
+    assert late is not None and late.answers == [messages.NOT_PENDING]
+    assert len(bot.stock()) == 2
 
 
 def test_cancel_keeps_the_list_and_saves_nothing(bot: Harness) -> None:
     bot.send(app.receipt_photo, photo=True)
     bot.send(app.receipt_button, button="cancel")
 
-    assert bot.chat.last().text is not None
-    assert bot.chat.last().text.endswith(messages.CANCELLED)  # type: ignore[union-attr]
-    assert bot.stock() == []
+    assert (bot.chat.last().text or "").endswith(messages.CANCELLED)
+    assert bot.stock() == [] and bot.pending() is None
 
 
 @pytest.mark.parametrize(("answer", "saved"), [("¡Sí!", True), ("vale", True), ("No", False)])
-def test_text_answers_the_latest_receipt(bot: Harness, answer: str, saved: bool) -> None:
+def test_bare_yes_or_no_answers_the_receipt_without_the_model(
+    bot: Harness, answer: str, saved: bool
+) -> None:
     bot.send(app.receipt_photo, photo=True)
     bot.send(app.text_reply, text=answer)
 
     assert bool(bot.stock()) is saved
-    assert bot.context.chat_data["drafts"] == {}
-
-
-def test_text_without_pending_receipt_or_unknown_text(bot: Harness) -> None:
-    bot.send(app.text_reply, text="sí")
-    assert bot.chat.last().text == messages.NOTHING_PENDING
-
-    bot.send(app.text_reply, text="¿qué hay para cenar?")
-    assert bot.chat.last().text == messages.NOT_UNDERSTOOD
+    assert bot.pending() is None
+    assert bot.model.seen == []
 
 
 def test_unreadable_photo_says_so(session: Session) -> None:
@@ -242,7 +266,51 @@ def test_unreadable_photo_says_so(session: Session) -> None:
     bot.send(app.receipt_photo, photo=True)
 
     assert bot.chat.last().text == messages.UNREADABLE
-    assert bot.context.chat_data.get("drafts", {}) == {}
+    assert bot.pending() is None
+
+
+# --------------------------------------------------------------- free text
+
+
+def test_free_text_goes_to_the_agent(session: Session) -> None:
+    bot = Harness(session, tools(call("list_pantry", name="huevos")), "No te quedan huevos.")
+
+    bot.send(app.text_reply, text="¿tengo huevos?")
+
+    assert bot.chat.last().text == "No te quedan huevos."
+    assert bot.context.bot.actions == ["typing"]
+
+
+def test_agent_correction_reposts_the_receipt_with_fresh_buttons(session: Session) -> None:
+    bot = Harness(session, tools(call("receipt_remove_line", number=2)), "Quitado el pan.")
+    bot.send(app.receipt_photo, photo=True)
+    old = bot.pending()
+    assert old is not None and old.message_id is not None
+
+    bot.send(app.text_reply, text="quita el pan")
+
+    reply, new_draft = bot.chat.sent[max(bot.chat.sent) - 1], bot.chat.last()
+    assert reply.text == "Quitado el pan."
+    assert new_draft.text is not None and "Pan" not in new_draft.text.split("\n\n")[1]
+    assert new_draft.reply_markup is not None
+    assert bot.chat.sent[old.message_id].text.endswith(messages.UPDATED_BELOW)  # type: ignore[union-attr]
+    assert bot.chat.sent[old.message_id].reply_markup is None
+    now = bot.pending()
+    assert now is not None and now.message_id == new_draft.message_id
+
+    bot.send(app.receipt_button, button="add")  # the new buttons save the corrected list
+    assert [name for name, *_ in bot.stock()] == ["Leche entera"]
+
+
+def test_agent_failure_is_reported(session: Session) -> None:
+    bot = Harness(session)  # no scripted replies: the model raises
+
+    bot.send(app.text_reply, text="¿qué caduca?")
+
+    assert bot.chat.last().text == messages.AGENT_FAILED
+
+
+# ---------------------------------------------------------------- commands
 
 
 def test_pantry_and_expiring_commands(bot: Harness) -> None:
