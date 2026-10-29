@@ -13,7 +13,8 @@ from homeops.db.models import Unit
 from homeops.tools.pantry import AddItemsArgs, NewItem
 from homeops.vision.receipt import ReceiptParse, line_doubtful, pantry_quantity
 
-_UNIT_LABEL = {Unit.UNIT: "ud", Unit.G: "g", Unit.KG: "kg", Unit.ML: "ml", Unit.L: "l"}
+UNIT_LABEL = {Unit.UNIT: "ud", Unit.G: "g", Unit.KG: "kg", Unit.ML: "ml", Unit.L: "l"}
+ASK = "¿Lo añado a la despensa? Responde «sí», o corrige, p. ej. «quita el 3» o «el 2 son 2 kg»."
 
 
 class DraftItem(BaseModel):
@@ -105,21 +106,25 @@ class ReceiptDraft(BaseModel):
             purchased_at=self.purchase_date,
         )
 
-    def summary(self) -> str:
-        """Chat message (Spanish) listing the items and asking for confirmation."""
+    def heading(self) -> str:
+        """ "🧾 Mercadona · 19/10/2026 · 23,45 €" """
         head = " · ".join(
             part
             for part in (
                 self.store,
                 self.purchase_date.strftime("%d/%m/%Y") if self.purchase_date else None,
-                f"{_euros(self.total)} €" if self.total is not None else None,
+                f"{format_euros(self.total)} €" if self.total is not None else None,
             )
             if part
         )
-        rows = [f"🧾 {head}" if head else "🧾 Ticket", ""]
+        return f"🧾 {head}" if head else "🧾 Ticket"
+
+    def summary(self, question: str = ASK) -> str:
+        """Chat message (Spanish) listing the items and asking for confirmation."""
+        rows = [self.heading(), ""]
         rows.append(f"He leído {len(self.items)} productos:")
         rows += [
-            f"{n}. {item.name} — {_amount(item.quantity)} {_UNIT_LABEL[item.unit]}"
+            f"{n}. {item.name} — {format_amount(item.quantity)} {UNIT_LABEL[item.unit]}"
             + (" ❓" if item.doubtful else "")
             for n, item in enumerate(self.items, start=1)
         ]
@@ -130,21 +135,17 @@ class ReceiptDraft(BaseModel):
         if self.totals_match is False and self.total is not None:
             rows += [
                 "",
-                f"⚠️ Las líneas suman {_euros(self.lines_sum)} € pero el total es "
-                f"{_euros(self.total)} €: puede faltar o sobrar algún producto.",
+                f"⚠️ Las líneas suman {format_euros(self.lines_sum)} € pero el total es "
+                f"{format_euros(self.total)} €: puede faltar o sobrar algún producto.",
             ]
-        rows += [
-            "",
-            "¿Lo añado a la despensa? Responde «sí», o corrige, p. ej. "
-            "«quita el 3» o «el 2 son 2 kg».",
-        ]
+        rows += ["", question]
         return "\n".join(rows)
 
 
-def _amount(value: float) -> str:
+def format_amount(value: float) -> str:
     text = f"{value:.3f}".rstrip("0").rstrip(".")
     return text.replace(".", ",")
 
 
-def _euros(value: float) -> str:
+def format_euros(value: float) -> str:
     return f"{value:.2f}".replace(".", ",")

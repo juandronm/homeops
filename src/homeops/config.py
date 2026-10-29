@@ -1,10 +1,10 @@
 """Application settings, loaded from environment variables and `.env`."""
 
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -42,6 +42,9 @@ class Settings(BaseSettings):
 
     # Chat interface (needed from Phase 1)
     telegram_bot_token: SecretStr | None = None
+    # Telegram user ids allowed to use the bot, comma separated: "123,456".
+    # Everyone listed shares one household. Empty means nobody can use it.
+    telegram_allowed_users: Annotated[list[int], NoDecode] = []
 
     # Price data
     price_providers: list[str] = ["mock"]
@@ -55,6 +58,15 @@ class Settings(BaseSettings):
     def _empty_secret_is_none(cls, value: object) -> object:
         # `KEY=` in .env arrives as "", which should mean "not configured"
         return None if value == "" else value
+
+    @field_validator("telegram_allowed_users", mode="before")
+    @classmethod
+    def _split_ids(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [part.strip() for part in value.split(",") if part.strip()]
+        if isinstance(value, int):
+            return [value]
+        return value
 
     @property
     def langfuse_enabled(self) -> bool:
