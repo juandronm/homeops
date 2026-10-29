@@ -1,0 +1,85 @@
+"""The bot's chat texts (Spanish). Plain text, no Markdown, so nothing needs escaping."""
+
+from homeops.db.models import Location
+from homeops.tools.pantry import AddItemsResult, PantryItemView
+from homeops.vision.draft import UNIT_LABEL, format_amount
+
+LOCATION_LABEL = {
+    Location.FRIDGE: "🧊 Nevera",
+    Location.FREEZER: "❄️ Congelador",
+    Location.PANTRY: "🥫 Despensa",
+}
+
+HELP = (
+    "Esto es lo que sé hacer por ahora:\n"
+    "📸 Mándame una foto de un ticket del súper y te digo qué he leído antes de "
+    "guardarlo en la despensa.\n"
+    "/despensa: lo que hay en casa\n"
+    "/caduca: lo que caduca en los próximos 7 días (/caduca 3 para 3 días)\n"
+    "/ayuda: este mensaje"
+)
+WELCOME = "👋 ¡Hola! Soy HomeOps, llevo la despensa de casa.\n\n" + HELP
+DENIED = (
+    "🔒 Este bot es privado. Si eres de la casa, pide que añadan tu ID de Telegram "
+    "a TELEGRAM_ALLOWED_USERS: {user_id}"
+)
+READING = "📸 Leyendo el ticket… tardo unos 30 segundos."
+UNREADABLE = "😕 No he podido leer el ticket. Prueba con otra foto: recta, entera y con buena luz."
+NO_FOOD = "No he encontrado comida ni bebida en este ticket, así que no hay nada que guardar."
+ASK = "¿Lo añado a la despensa? Pulsa ✅ o responde «sí»."
+SAVING = "⏳ Guardando…"
+CANCELLED = "❌ No lo he añadido."
+SAVE_FAILED = "😕 No he podido guardarlo. Vuelve a mandar la foto en un rato."
+NOTHING_PENDING = "No tengo ningún ticket pendiente. Mándame una foto y empezamos."
+NOT_PENDING = "Este ticket ya no está pendiente."
+NOT_UNDERSTOOD = (
+    "Todavía no entiendo mensajes de texto, solo fotos de tickets y comandos.\n\n" + HELP
+)
+
+
+def expiry_note(item: PantryItemView) -> str:
+    """ "caduca en 3 días (aprox.)", or "" when there is no date."""
+    days = item.days_left
+    if days is None:
+        return ""
+    if days < 0:
+        note = "caducó ayer" if days == -1 else f"caducó hace {-days} días"
+    elif days == 0:
+        note = "caduca hoy"
+    elif days == 1:
+        note = "caduca mañana"
+    else:
+        note = f"caduca en {days} días"
+    return note + (" (aprox.)" if item.expiry_estimated else "")
+
+
+def _row(item: PantryItemView, *, place: bool = False) -> str:
+    parts = [f"{format_amount(item.quantity)} {UNIT_LABEL[item.unit]}"]
+    if place:
+        parts.append(LOCATION_LABEL[item.location])
+    if note := expiry_note(item):
+        parts.append(note)
+    return f"• {item.name} — {' · '.join(parts)}"
+
+
+def format_pantry(items: list[PantryItemView]) -> str:
+    if not items:
+        return "La despensa está vacía. Mándame la foto de un ticket para llenarla."
+    sections = []
+    for location, label in LOCATION_LABEL.items():
+        rows = [_row(i) for i in items if i.location == location]
+        if rows:
+            sections.append("\n".join([label, *rows]))
+    return "\n\n".join(sections)
+
+
+def format_expiring(items: list[PantryItemView], days: int) -> str:
+    if not items:
+        return f"Nada caduca en los próximos {days} días. 👍"
+    return "\n".join(
+        [f"⏰ Caduca en los próximos {days} días:", *(_row(i, place=True) for i in items)]
+    )
+
+
+def format_added(result: AddItemsResult) -> str:
+    return "\n".join(["✅ Añadido:", *(_row(i, place=True) for i in result.items)])

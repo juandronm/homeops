@@ -46,3 +46,12 @@ def test_secrets_are_hidden_in_repr(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = Settings(_env_file=None)
 
     assert "123:secret" not in repr(settings)
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("123", [123]), ("123, 456", [123, 456]), ("", [])])
+def test_telegram_allowed_users_are_comma_separated(
+    monkeypatch: pytest.MonkeyPatch, raw: str, expected: list[int]
+) -> None:
+    monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", raw)
+
+    assert Settings(_env_file=None).telegram_allowed_users == expected

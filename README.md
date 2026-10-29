@@ -315,8 +315,13 @@ homeops/
   - [x] Receipt draft: summary for chat, ❓ on doubtful lines, remove / update / add corrections, confirm → `add_items`
   - [x] Benchmark: `uv run python -m evals.benchmarks.receipts`
   - [ ] OCR fallback: deferred until real receipts show the vision model misreading text (on synthetic ones it finds 100% of lines)
-  - [ ] Chat side of confirm/correct: arrives with the Telegram bot and the inventory agent
-- [ ] Telegram bot: `/start` (create household), text messages, photo upload
+  - [x] Confirm in chat: ✅ / ❌ buttons or a «sí» / «no» reply (Telegram bot)
+  - [ ] Correct in chat («quita el 3», «el 2 son 2 kg»): arrives with the inventory agent
+- [x] Telegram bot (`uv run python -m homeops.bot`, long polling, no public URL needed)
+  - [x] Only `TELEGRAM_ALLOWED_USERS` can use it; all of them share one household, created on first contact
+  - [x] Receipt photo → draft with ✅ Añadir / ❌ Cancelar → pantry with estimated expiry dates
+  - [x] `/despensa`, `/caduca [días]`, `/ayuda`
+  - [ ] Free-text messages: arrive with the inventory agent
 - [ ] Inventory agent as a single-agent LangGraph graph
 
 **Receipt benchmark so far (12 synthetic receipts, 120 lines, `qwen2.5vl:7b`):**
@@ -427,7 +432,7 @@ homeops/
 
 ## Getting started
 
-> Phase 0 (foundations) is done: steps 1–6a below work today. The app itself (`homeops serve`) arrives later in Phase 1.
+> Phase 0 (foundations) is done: steps 1–6a below work today. Phase 1 is under way: the Telegram bot (6b) reads receipts into the pantry.
 
 ```bash
 # 1. Clone and install
@@ -456,8 +461,8 @@ uv run python -m evals.benchmarks.model_swap        # text <-> vision swap time
 # 6a. Create the database tables
 uv run alembic upgrade head
 
-# 6b. Run the app (later in Phase 1)
-uv run homeops serve
+# 6b. Run the Telegram bot (needs Ollama, Postgres and the two TELEGRAM_* values)
+uv run python -m homeops.bot
 ```
 
 `.env` variables:
@@ -471,6 +476,7 @@ VISION_MODEL=qwen2.5vl:7b                # loaded on demand
 EMBED_MODEL=bge-m3
 EMBED_DEVICE=cpu
 TELEGRAM_BOT_TOKEN=...                   # from @BotFather
+TELEGRAM_ALLOWED_USERS=123456789         # your Telegram id (@userinfobot); family members comma separated
 DATABASE_URL=postgresql+psycopg://homeops:homeops@127.0.0.1:5432/homeops   # 127.0.0.1 again: via localhost each connection waits for the IPv6 attempt to time out
 LANGFUSE_HOST=http://localhost:3000
 PRICE_PROVIDERS=mock,mercadona
