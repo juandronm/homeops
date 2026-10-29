@@ -11,9 +11,11 @@ LOCATION_LABEL = {
 }
 
 HELP = (
-    "Esto es lo que sé hacer por ahora:\n"
+    "Esto es lo que sé hacer:\n"
     "📸 Mándame una foto de un ticket del súper y te digo qué he leído antes de "
     "guardarlo en la despensa.\n"
+    "💬 Escríbeme normal: «me he comido 2 yogures», «he tirado la leche», "
+    "«compré 1 kg de manzanas», «¿tengo huevos?», «¿qué caduca esta semana?»\n"
     "/despensa: lo que hay en casa\n"
     "/caduca: lo que caduca en los próximos 7 días (/caduca 3 para 3 días)\n"
     "/ayuda: este mensaje"
@@ -26,15 +28,24 @@ DENIED = (
 READING = "📸 Leyendo el ticket… tardo unos 30 segundos."
 UNREADABLE = "😕 No he podido leer el ticket. Prueba con otra foto: recta, entera y con buena luz."
 NO_FOOD = "No he encontrado comida ni bebida en este ticket, así que no hay nada que guardar."
-ASK = "¿Lo añado a la despensa? Pulsa ✅ o responde «sí»."
+ASK = (
+    "¿Lo añado a la despensa? Pulsa ✅ o responde «sí». "
+    "Para corregir, escríbelo: «quita el 3», «el 2 son 2 kg», «añade pan»."
+)
 SAVING = "⏳ Guardando…"
 CANCELLED = "❌ No lo he añadido."
-SAVE_FAILED = "😕 No he podido guardarlo. Vuelve a mandar la foto en un rato."
-NOTHING_PENDING = "No tengo ningún ticket pendiente. Mándame una foto y empezamos."
+SAVE_FAILED = "😕 No he podido guardarlo. Pulsa ✅ para intentarlo otra vez."
+REPLACED = "↪️ Sustituido por el ticket nuevo."
+UPDATED_BELOW = "✏️ Corregido: mira la versión nueva más abajo."
+CLOSED_BY_TEXT = "✔️ Resuelto por mensaje."
 NOT_PENDING = "Este ticket ya no está pendiente."
-NOT_UNDERSTOOD = (
-    "Todavía no entiendo mensajes de texto, solo fotos de tickets y comandos.\n\n" + HELP
-)
+AGENT_FAILED = "😕 Ahora mismo no puedo responder. ¿Está Ollama encendido? Prueba en un momento."
+NO_REPLY = "Perdona, no te he entendido. ¿Puedes decirlo de otra forma?"
+
+# Lines added to the agent's conversation so the model knows what the buttons did
+RECEIPT_NOTE = "He leído un ticket de {store} con {count} productos; espero tu confirmación."
+SAVED_NOTE = "He guardado el ticket en la despensa ({count} productos)."
+CANCELLED_NOTE = "Ticket cancelado; no he guardado nada."
 
 
 def expiry_note(item: PantryItemView) -> str:

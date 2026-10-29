@@ -1,13 +1,13 @@
-"""Telegram bot: receipt photo -> draft -> ✅ -> pantry, plus pantry commands.
+"""Telegram bot: receipt photos, free-text chat with the inventory agent, commands.
 
 Long polling, so it runs on this PC with no public URL or open port:
 
     uv run python -m homeops.bot
 
-Handlers stay thin: the work is done by `parse_receipt`, `ReceiptDraft` and
-the pantry tools, all sync, so they run in a thread (`asyncio.to_thread`).
-Pending drafts live in memory (`chat_data`) and are lost on restart; the
-inventory agent (step 6) keeps them in its conversation state instead.
+Handlers stay thin: the work is done by `parse_receipt`, the inventory agent
+and the pantry tools, all sync, so they run in a thread (`asyncio.to_thread`).
+Each chat is one agent conversation, kept in Postgres by the LangGraph
+checkpointer, so a receipt waiting for ✅ survives a restart.
 """
 
 import asyncio
@@ -22,6 +22,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.constants import ChatAction
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -31,6 +32,7 @@ from telegram.ext import (
     filters,
 )
 
+from homeops.agents.inventory import InventoryAgent, PendingReceipt, Turn, save_receipt
 from homeops.bot import messages as msg
 from homeops.bot.households import household_for
 from homeops.tools.expiry import Classifier
@@ -38,7 +40,6 @@ from homeops.tools.pantry import (
     AddItemsResult,
     GetExpiringArgs,
     ListPantryArgs,
-    add_items,
     get_expiring,
     list_pantry,
 )
@@ -50,8 +51,9 @@ logger = logging.getLogger(__name__)
 Context = ContextTypes.DEFAULT_TYPE
 Handler = Callable[[Update, Context], Coroutine[Any, Any, None]]
 
-YES = {"si", "sí", "vale", "ok", "okay", "dale", "añadelo", "anadelo", "guardalo", "yes"}
-NO = {"no", "cancela", "cancelar", "nada", "olvidalo"}
+# Answers to a pending receipt handled without the model (instant)
+_YES = {"si", "vale", "ok", "okay", "dale", "anadelo", "guardalo", "perfecto", "yes"}
+_NO = {"no", "cancela", "cancelar", "cancelalo", "olvidalo"}
 
 
 @dataclass
@@ -61,29 +63,15 @@ class Deps:
     allowed_users: frozenset[int]
     read_receipt: Callable[[bytes], ReceiptParse]
     sessions: Callable[[], AbstractContextManager[Session]]
+    agent: InventoryAgent
     classify: Classifier | None = None
     # One receipt at a time: two photos at once would fight over the GPU
     vision_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
-@dataclass
-class Pending:
-    """A draft waiting for ✅, and the message that shows it."""
-
-    draft: ReceiptDraft
-    chat_id: int
-    message_id: int
-
-
 def _deps(context: Context) -> Deps:
     deps: Deps = context.bot_data["deps"]
     return deps
-
-
-def _pending(context: Context) -> dict[str, Pending]:
-    assert context.chat_data is not None
-    drafts: dict[str, Pending] = context.chat_data.setdefault("drafts", {})
-    return drafts
 
 
 def members_only(handler: Handler) -> Handler:
@@ -168,6 +156,12 @@ async def expiring(update: Update, context: Context) -> None:
 # ------------------------------------------------------------------ receipts
 
 
+def _thread(update: Update) -> str:
+    """One agent conversation per Telegram chat."""
+    assert update.effective_chat is not None
+    return f"telegram:{update.effective_chat.id}"
+
+
 def _buttons(key: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
@@ -183,7 +177,7 @@ def _buttons(key: str) -> InlineKeyboardMarkup:
 async def receipt_photo(update: Update, context: Context) -> None:
     message = update.effective_message
     assert message is not None
-    deps = _deps(context)
+    deps, thread = _deps(context), _thread(update)
     attachment = message.photo[-1] if message.photo else message.document
     if attachment is None:
         return
@@ -201,47 +195,58 @@ async def receipt_photo(update: Update, context: Context) -> None:
     if not draft.items:
         await status.edit_text(msg.NO_FOOD)
         return
-    key = secrets.token_hex(4)
-    _pending(context)[key] = Pending(draft, status.chat_id, status.message_id)
-    await status.edit_text(draft.summary(msg.ASK), reply_markup=_buttons(key))
+    old = await asyncio.to_thread(deps.agent.pending, thread)
+    if old is not None and old.message_id is not None:
+        await _edit(context, update, old.message_id, old.draft.summary(msg.REPLACED))
+    pending = PendingReceipt(key=secrets.token_hex(4), draft=draft, message_id=status.message_id)
+    note = msg.RECEIPT_NOTE.format(store=draft.store or "un súper", count=len(draft.items))
+    await asyncio.to_thread(deps.agent.set_pending, thread, pending, note=note)
+    await status.edit_text(draft.summary(msg.ASK), reply_markup=_buttons(pending.key))
 
 
-async def _finish(update: Update, context: Context, key: str, *, save: bool) -> None:
-    """Save or drop a pending draft and update the message that shows it."""
-    pending = _pending(context).pop(key, None)  # pop first: a double tap saves once
-    if pending is None:
-        return
-    draft = pending.draft
+async def _edit(
+    context: Context,
+    update: Update,
+    message_id: int,
+    text: str,
+    reply_markup: InlineKeyboardMarkup | None = None,
+) -> None:
+    assert update.effective_chat is not None
+    await context.bot.edit_message_text(
+        text, chat_id=update.effective_chat.id, message_id=message_id, reply_markup=reply_markup
+    )
 
-    async def show(text: str) -> None:
-        await context.bot.edit_message_text(
-            text, chat_id=pending.chat_id, message_id=pending.message_id
-        )
+
+async def _finish(update: Update, context: Context, pending: PendingReceipt, *, save: bool) -> None:
+    """Save or drop the pending receipt and update the message that shows it."""
+    deps, thread, draft = _deps(context), _thread(update), pending.draft
+    await asyncio.to_thread(deps.agent.set_pending, thread, None)  # first: a double tap saves once
+
+    async def show(text: str, buttons: InlineKeyboardMarkup | None = None) -> None:
+        if pending.message_id is not None:
+            await _edit(context, update, pending.message_id, text, buttons)
 
     if not save:
         await show(draft.summary(msg.CANCELLED))
+        await asyncio.to_thread(deps.agent.set_pending, thread, None, note=msg.CANCELLED_NOTE)
         return
     await show(draft.summary(msg.SAVING))
     hid = await _household(update, context)
-    deps = _deps(context)
 
     def store() -> AddItemsResult:
         with deps.sessions() as session:
-            return add_items(session, hid, draft.to_add_items(), classify=deps.classify)
+            return save_receipt(session, hid, draft, deps.classify)
 
     try:
         result = await asyncio.to_thread(store)
     except Exception:
         logger.exception("could not save receipt")
-        _pending(context)[key] = pending  # let the user try again
-        await context.bot.edit_message_text(
-            draft.summary(msg.SAVE_FAILED),
-            chat_id=pending.chat_id,
-            message_id=pending.message_id,
-            reply_markup=_buttons(key),
-        )
+        await asyncio.to_thread(deps.agent.set_pending, thread, pending)  # let the user retry
+        await show(draft.summary(msg.SAVE_FAILED), _buttons(pending.key))
         return
     await show(f"{draft.heading()}\n\n{msg.format_added(result)}")
+    note = msg.SAVED_NOTE.format(count=len(result.items))
+    await asyncio.to_thread(deps.agent.set_pending, thread, None, note=note)
 
 
 @members_only
@@ -249,11 +254,12 @@ async def receipt_button(update: Update, context: Context) -> None:
     query = update.callback_query
     assert query is not None
     action, _, key = (query.data or "").partition(":")
-    if key not in _pending(context):
+    pending = await asyncio.to_thread(_deps(context).agent.pending, _thread(update))
+    if pending is None or pending.key != key:
         await query.answer(msg.NOT_PENDING)
         return
     await query.answer()
-    await _finish(update, context, key, save=action == "add")
+    await _finish(update, context, pending, save=action == "add")
 
 
 def _plain(text: str) -> str:
@@ -263,22 +269,48 @@ def _plain(text: str) -> str:
     return "".join(c for c in text if c.isalnum() or c.isspace()).strip()
 
 
+# ---------------------------------------------------------------- free text
+
+
 @members_only
 async def text_reply(update: Update, context: Context) -> None:
-    """ "sí" / "no" answer the latest pending receipt; anything else gets help."""
-    message = update.effective_message
-    assert message is not None and message.text is not None
+    """A bare "sí" / "no" answers the pending receipt at once; the rest goes to the agent."""
+    message, chat = update.effective_message, update.effective_chat
+    assert message is not None and message.text is not None and chat is not None
+    deps, thread = _deps(context), _thread(update)
     answer = _plain(message.text)
-    is_yes, is_no = answer in {_plain(w) for w in YES}, answer in {_plain(w) for w in NO}
-    if not (is_yes or is_no):
-        await message.reply_text(msg.NOT_UNDERSTOOD)
+    if answer in _YES or answer in _NO:
+        pending = await asyncio.to_thread(deps.agent.pending, thread)
+        if pending is not None:
+            await _finish(update, context, pending, save=answer in _YES)
+            return
+
+    hid = await _household(update, context)
+    await context.bot.send_chat_action(chat.id, ChatAction.TYPING)
+    try:
+        turn = await asyncio.to_thread(deps.agent.chat, thread, hid, message.text)
+    except Exception:
+        logger.exception("agent failed")
+        await message.reply_text(msg.AGENT_FAILED)
         return
-    pending = _pending(context)
-    if not pending:
-        await message.reply_text(msg.NOTHING_PENDING)
-        return
-    latest = next(reversed(pending))
-    await _finish(update, context, latest, save=is_yes)
+    await message.reply_text(turn.reply or msg.NO_REPLY)
+    if turn.receipt_changed:
+        await _show_receipt_change(update, context, turn)
+
+
+async def _show_receipt_change(update: Update, context: Context, turn: Turn) -> None:
+    """The agent corrected, saved or dropped the receipt: refresh what the chat shows."""
+    assert update.effective_chat is not None
+    before, after = turn.before, turn.after
+    if before is not None and before.message_id is not None:
+        text = before.draft.summary(msg.UPDATED_BELOW if after else msg.CLOSED_BY_TEXT)
+        await _edit(context, update, before.message_id, text)
+    if after is not None:
+        shown = await context.bot.send_message(
+            update.effective_chat.id, after.draft.summary(msg.ASK), reply_markup=_buttons(after.key)
+        )
+        moved = after.model_copy(update={"message_id": shown.message_id})
+        await asyncio.to_thread(_deps(context).agent.set_pending, _thread(update), moved)
 
 
 # --------------------------------------------------------------------- app
@@ -312,9 +344,28 @@ def build_app(token: str, deps: Deps) -> Application[Any, Any, Any, Any, Any, An
     return app
 
 
+def postgres_checkpointer(database_url: str) -> Any:
+    """LangGraph checkpointer on the app's Postgres; creates its tables on first run."""
+    from langgraph.checkpoint.postgres import PostgresSaver
+    from psycopg.rows import dict_row
+    from psycopg_pool import ConnectionPool
+    from sqlalchemy import make_url
+
+    conninfo = make_url(database_url).set(drivername="postgresql")
+    pool: ConnectionPool[Any] = ConnectionPool(
+        conninfo.render_as_string(hide_password=False),
+        kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+        open=True,
+    )
+    saver = PostgresSaver(pool)
+    saver.setup()
+    return saver
+
+
 def main() -> int:
     from homeops.config import get_settings
     from homeops.db import session_scope
+    from homeops.llm import get_chat_model
     from homeops.tools.expiry import llm_classifier
     from homeops.vision.receipt import parse_receipt
 
@@ -330,11 +381,19 @@ def main() -> int:
         print("TELEGRAM_ALLOWED_USERS is empty in .env: nobody could use the bot.")
         return 1
 
+    classify = llm_classifier()
+    agent = InventoryAgent(
+        get_chat_model(),
+        session_scope,
+        checkpointer=postgres_checkpointer(settings.database_url),
+        classify=classify,
+    )
     deps = Deps(
         allowed_users=frozenset(settings.telegram_allowed_users),
         read_receipt=lambda image: parse_receipt(image),
         sessions=session_scope,
-        classify=llm_classifier(),
+        agent=agent,
+        classify=classify,
     )
     app = build_app(settings.telegram_bot_token.get_secret_value(), deps)
     print(f"HomeOps bot running for {len(deps.allowed_users)} user(s). Ctrl+C to stop.")

@@ -316,13 +316,18 @@ homeops/
   - [x] Benchmark: `uv run python -m evals.benchmarks.receipts`
   - [ ] OCR fallback: deferred until real receipts show the vision model misreading text (on synthetic ones it finds 100% of lines)
   - [x] Confirm in chat: ✅ / ❌ buttons or a «sí» / «no» reply (Telegram bot)
-  - [ ] Correct in chat («quita el 3», «el 2 son 2 kg»): arrives with the inventory agent
+  - [x] Correct in chat («quita el 3», «el 2 son 2 kg», «añade pan»): inventory agent
 - [x] Telegram bot (`uv run python -m homeops.bot`, long polling, no public URL needed)
   - [x] Only `TELEGRAM_ALLOWED_USERS` can use it; all of them share one household, created on first contact
   - [x] Receipt photo → draft with ✅ Añadir / ❌ Cancelar → pantry with estimated expiry dates
   - [x] `/despensa`, `/caduca [días]`, `/ayuda`
-  - [ ] Free-text messages: arrive with the inventory agent
-- [ ] Inventory agent as a single-agent LangGraph graph
+  - [x] Free-text messages go to the inventory agent; a bare «sí» / «no» answers a pending receipt at once
+- [x] Inventory agent as a single-agent LangGraph graph (`src/homeops/agents/inventory.py`)
+  - [x] `agent → tools → agent` loop on `qwen3:8b`; the model picks tools, the pantry tools make every change
+  - [x] One conversation per chat in Postgres (LangGraph `PostgresSaver`): a pending receipt survives a restart
+  - [x] `receipt_*` correction tools offered only while a receipt is pending
+  - [x] Guards for a small model: a reply with no tool call gets one retry (Ollama ignores `tool_choice`), places and expiry dates the user never said are dropped, "all of it" written as `0` or `1 unit` is read as all
+  - [x] Benchmark: `uv run python -m evals.benchmarks.inventory_agent` (36 Spanish messages, checks the pantry state they leave)
 
 **Receipt benchmark so far (12 synthetic receipts, 120 lines, `qwen2.5vl:7b`):**
 
@@ -335,6 +340,8 @@ homeops/
 | Food vs non-food | 100% |
 | Wrong quantities marked ❓ for the user | 56% |
 | Time per receipt | median 17 s, max 32 s (plus ~9 s model swap) |
+
+**Inventory agent benchmark (36 cases, `qwen3:8b`):** 97% pass (35/36), median 1.4 s per message, max 2.2 s. Using up, removing, questions, ambiguous names («la leche» → «¿entera o semidesnatada?»), receipt corrections and chit-chat: 100%. Known miss: «dos bricks de leche de 1 litro» is stored as 2 units, not 2 l.
 
 **Exit:** send a photo of a Mercadona receipt in Telegram → pantry updated with items and expiry dates; "what expires this week?" answers correctly.
 
@@ -456,6 +463,7 @@ docker compose --profile observability up -d        # + Langfuse at http://local
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run pytest                                       # `llm` tests need Ollama, `db` tests Postgres; else skipped
 uv run python -m evals.benchmarks.tool_calling      # tool-calling benchmark (>= 90% to pass)
+uv run python -m evals.benchmarks.inventory_agent   # inventory agent on 36 chat messages (>= 90% to pass)
 uv run python -m evals.benchmarks.model_swap        # text <-> vision swap time
 
 # 6a. Create the database tables

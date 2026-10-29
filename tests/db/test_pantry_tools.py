@@ -277,6 +277,21 @@ def test_list_pantry_filters_by_location(session: Session, hid: int) -> None:
     assert [i.name for i in fridge] == ["Leche"]
 
 
+def test_list_pantry_filters_by_name(session: Session, hid: int) -> None:
+    _add(
+        session,
+        hid,
+        NewItem(name="Leche entera", quantity=1, unit=Unit.L),
+        NewItem(name="Leche semidesnatada", quantity=1, unit=Unit.L),
+        NewItem(name="Huevos", quantity=12, unit=Unit.UNIT),
+    )
+
+    milk = list_pantry(session, hid, ListPantryArgs(name="leche"), today=TODAY)
+
+    assert sorted(i.name for i in milk) == ["Leche entera", "Leche semidesnatada"]
+    assert list_pantry(session, hid, ListPantryArgs(name="atún"), today=TODAY) == []
+
+
 def test_get_expiring_includes_expired_and_sorts_soonest_first(session: Session, hid: int) -> None:
     _add(
         session,

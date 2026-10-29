@@ -28,13 +28,17 @@ _STEP = Decimal("0.001")  # pantry_items.quantity is NUMERIC(10, 3)
 
 class NewItem(BaseModel):
     name: str = Field(min_length=1, max_length=200, description="Product name, as the user said it")
-    quantity: float = Field(gt=0, le=100_000)
+    quantity: float = Field(
+        gt=0, le=100_000, description="Total amount: 2 bricks of 1 l -> 2 with unit l"
+    )
     unit: Unit
     location: Location | None = Field(
-        default=None, description="Where this item is stored, if different from the default"
+        default=None,
+        description="Only if the user says where; leave empty and it is chosen automatically",
     )
     expires_at: date | None = Field(
-        default=None, description="Date printed on the pack (YYYY-MM-DD), if the user gave one"
+        default=None,
+        description="Only a date the user said (YYYY-MM-DD); leave empty and it is estimated",
     )
 
 
@@ -42,9 +46,11 @@ class AddItemsArgs(BaseModel):
     """Add bought products to the household pantry."""
 
     items: list[NewItem] = Field(min_length=1)
-    location: Location | None = Field(default=None, description="Where the items are stored")
+    location: Location | None = Field(
+        default=None, description="Only if the user says where all the items go"
+    )
     purchased_at: date | None = Field(
-        default=None, description="Purchase date (YYYY-MM-DD) if not today, e.g. from a receipt"
+        default=None, description="Only if not bought today (YYYY-MM-DD)"
     )
 
 
@@ -52,7 +58,14 @@ class ConsumeItemArgs(BaseModel):
     """Mark a pantry product as used up, fully or partly (eaten, drunk, cooked with)."""
 
     name: str = Field(min_length=1)
-    quantity: float | None = Field(default=None, gt=0, description="Omit if all of it was used")
+    quantity: float | None = Field(
+        default=None,
+        gt=0,
+        description=(
+            "Only when the user says an amount ('2 yogures', '200 g'). "
+            "Leave empty when all of it was used ('se acabó', 'he usado el pollo')"
+        ),
+    )
     unit: Unit | None = Field(default=None, description="Unit of `quantity`, if not the item's")
 
 
@@ -63,9 +76,18 @@ class RemoveItemArgs(BaseModel):
 
 
 class ListPantryArgs(BaseModel):
-    """List what the household has at home, optionally in one storage location."""
+    """List what the household has at home (fridge, freezer and cupboards)."""
 
-    location: Location | None = None
+    name: str | None = Field(
+        default=None, description="Only items matching this product name, e.g. 'huevos'"
+    )
+    location: Location | None = Field(
+        default=None,
+        description=(
+            "Only one storage place, and only when the user names it: nevera = fridge, "
+            "congelador = freezer, armario = pantry. Leave empty to search the whole home"
+        ),
+    )
 
 
 class GetExpiringArgs(BaseModel):
@@ -312,7 +334,8 @@ def list_pantry(
     return [
         _view(item, today)
         for item in _items(session, household_id)
-        if args.location is None or item.location == args.location
+        if (args.location is None or item.location == args.location)
+        and (args.name is None or matches(args.name, item.name))
     ]
 
 
