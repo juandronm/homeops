@@ -1,0 +1,40 @@
+{"id": "inv-01", "message": "He comprado 6 huevos y un litro de leche", "agent": "inventory"}
+{"id": "inv-02", "message": "Me he comido 2 yogures", "agent": "inventory"}
+{"id": "inv-03", "message": "Se acabó el arroz", "agent": "inventory"}
+{"id": "inv-04", "message": "He tirado el pollo, olía mal", "agent": "inventory"}
+{"id": "inv-05", "message": "¿Tengo huevos?", "agent": "inventory"}
+{"id": "inv-06", "message": "¿Cuánta leche queda?", "agent": "inventory"}
+{"id": "inv-07", "message": "¿Qué caduca esta semana?", "agent": "inventory"}
+{"id": "inv-08", "message": "¿Qué hay en la nevera?", "agent": "inventory"}
+{"id": "inv-09", "message": "Mete 500 g de carne picada en el congelador", "agent": "inventory"}
+{"id": "inv-10", "message": "Hemos usado 200 g de arroz para la paella", "agent": "inventory"}
+{"id": "inv-11", "message": "¿Se me va a poner malo algo mañana?", "agent": "inventory"}
+{"id": "inv-12", "message": "Quita el queso rallado, lo añadí por error", "agent": "inventory"}
+{"id": "inv-13", "message": "Ayer compré dos bricks de leche entera de 1 litro", "agent": "inventory"}
+{"id": "inv-14", "message": "¿Me queda tomate?", "agent": "inventory"}
+{"id": "chat-01", "message": "Hola", "agent": "inventory"}
+{"id": "chat-02", "message": "¡Gracias!", "agent": "inventory"}
+{"id": "chat-03", "message": "Buenos días, ¿qué tal?", "agent": "inventory"}
+{"id": "meal-01", "message": "¿Qué hago hoy para cenar?", "agent": "meals"}
+{"id": "meal-02", "message": "Planifícame los menús de la semana", "agent": "meals"}
+{"id": "meal-03", "message": "Dame una receta con pollo y arroz", "agent": "meals"}
+{"id": "meal-04", "message": "¿Qué puedo cocinar con lo que tengo en casa?", "agent": "meals"}
+{"id": "meal-05", "message": "Mi hija es alérgica a los frutos secos", "agent": "meals"}
+{"id": "meal-06", "message": "Soy vegetariano", "agent": "meals"}
+{"id": "meal-07", "message": "A Pablo no le gustan las setas", "agent": "meals"}
+{"id": "meal-08", "message": "Quiero comer unas 2000 kcal al día", "agent": "meals"}
+{"id": "meal-09", "message": "¿Qué cocino con el pollo antes de que caduque?", "agent": "meals"}
+{"id": "meal-10", "message": "Hazme la lista de la compra para el menú", "agent": "meals"}
+{"id": "meal-11", "message": "Ideas para comidas rápidas entre semana", "agent": "meals"}
+{"id": "meal-12", "message": "¿Cuántas proteínas tiene el menú de esta semana?", "agent": "meals"}
+{"id": "meal-13", "message": "Cambia la cena del jueves por pescado", "agent": "meals"}
+{"id": "follow-01", "message": "la entera", "agent": "inventory", "previous": "inventory", "history": [["user", "Me he bebido la leche"], ["assistant", "¿Cuál, la entera o la semidesnatada?"]]}
+{"id": "follow-02", "message": "sí", "agent": "inventory", "previous": "inventory", "history": [["user", "Compré tomates"], ["assistant", "¿Cuántos kilos de tomate?"]]}
+{"id": "follow-03", "message": "2 kg", "agent": "inventory", "previous": "inventory", "history": [["user", "He comprado patatas"], ["assistant", "¿Cuántas patatas has comprado?"]]}
+{"id": "follow-04", "message": "¿y mañana?", "agent": "meals", "previous": "meals", "history": [["user", "¿Qué ceno hoy?"], ["assistant", "Hoy puedes hacer una tortilla de patatas."]]}
+{"id": "follow-05", "message": "mejor sin carne", "agent": "meals", "previous": "meals", "history": [["user", "Planifica la semana"], ["assistant", "Lunes: lentejas con chorizo, martes: pollo al horno…"]]}
+{"id": "follow-06", "message": "vale, perfecto", "agent": "meals", "previous": "meals", "history": [["user", "¿Qué ceno hoy?"], ["assistant", "Puedes hacer pasta con tomate."]]}
+{"id": "switch-01", "message": "¿Tengo huevos?", "agent": "inventory", "previous": "meals", "history": [["user", "¿Qué ceno hoy?"], ["assistant", "Puedes hacer una tortilla."]]}
+{"id": "switch-02", "message": "¿Y qué hago de cena con eso?", "agent": "meals", "previous": "inventory", "history": [["user", "¿Qué caduca esta semana?"], ["assistant", "El pollo caduca en 2 días y el tomate en 5."]]}
+{"id": "switch-03", "message": "Me he comido el último yogur", "agent": "inventory", "previous": "meals", "history": [["user", "Planifica la semana"], ["assistant", "Lunes: lentejas…"]]}
+{"id": "switch-04", "message": "Soy alérgico al marisco", "agent": "meals", "previous": "inventory", "history": [["user", "Compré gambas"], ["assistant", "Añadidas 500 g de gambas."]]}

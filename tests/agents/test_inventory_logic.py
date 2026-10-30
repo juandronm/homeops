@@ -47,6 +47,36 @@ def test_ground_reads_quantity_zero_as_all_of_it() -> None:
     }
 
 
+def _added(said: str, *items: tuple[str, float, str]) -> list[tuple[str, float, str]]:
+    args = {"items": [{"name": n, "quantity": q, "unit": u} for n, q, u in items]}
+    grounded = ground("add_items", args, said)["items"]
+    return [(i["name"], i["quantity"], i["unit"]) for i in grounded]
+
+
+def test_ground_turns_packs_with_a_size_into_the_total_amount() -> None:
+    said = "Añade dos bricks de leche entera de 1 litro"
+    assert _added(said, ("leche entera", 2, "unit")) == [("leche entera", 2, "l")]
+    said = "Compré 3 botellas de agua de 1,5 l"
+    assert _added(said, ("agua", 3, "unit")) == [("agua", 4.5, "l")]
+    said = "He comprado dos paquetes de arroz de 1 kg"  # the model dropped the count
+    assert _added(said, ("arroz", 1, "kg")) == [("arroz", 2, "kg")]
+    said = "Compré un brick de caldo de medio litro y 2 yogures"
+    assert _added(said, ("caldo", 1, "unit"), ("yogur", 2, "unit")) == [
+        ("caldo", 0.5, "l"),
+        ("yogur", 2, "unit"),
+    ]
+
+
+def test_ground_leaves_amounts_that_already_look_right() -> None:
+    assert _added("Compré 2 kg de patatas", ("patata", 2, "kg")) == [("patata", 2, "kg")]
+    assert _added("Acabo de comprar 3 latas de atún", ("atun", 3, "unit")) == [("atun", 3, "unit")]
+    said = "Añade dos bricks de leche entera de 1 litro"
+    assert _added(said, ("leche entera", 2, "l")) == [("leche entera", 2, "l")]
+    # A pack of something else does not change this item
+    said = "Compré 2 botellas de agua de 1 l y 2 yogures"
+    assert _added(said, ("yogur", 2, "unit")) == [("yogur", 2, "unit")]
+
+
 def test_recent_never_starts_inside_a_tool_exchange() -> None:
     messages: list[AnyMessage] = [
         HumanMessage("a"),

@@ -1,11 +1,11 @@
-"""Telegram bot: receipt photos, free-text chat with the inventory agent, commands.
+"""Telegram bot: receipt photos, free-text chat with HomeOps, commands.
 
 Long polling, so it runs on this PC with no public URL or open port:
 
     uv run python -m homeops.bot
 
-Handlers stay thin: the work is done by `parse_receipt`, the inventory agent
-and the pantry tools, all sync, so they run in a thread (`asyncio.to_thread`).
+Handlers stay thin: the work is done by `parse_receipt`, HomeOps (supervisor
++ agents) and the pantry tools, all sync, so they run in a thread (`asyncio.to_thread`).
 Each chat is one agent conversation, kept in Postgres by the LangGraph
 checkpointer, so a receipt waiting for ✅ survives a restart.
 """
@@ -18,7 +18,7 @@ from collections.abc import Callable, Coroutine
 from contextlib import AbstractContextManager, suppress
 from dataclasses import dataclass, field
 from functools import wraps
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy.orm import Session
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -32,7 +32,7 @@ from telegram.ext import (
     filters,
 )
 
-from homeops.agents.inventory import InventoryAgent, PendingReceipt, Turn, save_receipt
+from homeops.agents.inventory import PendingReceipt, Turn, save_receipt
 from homeops.bot import messages as msg
 from homeops.bot.households import household_for
 from homeops.tools.expiry import Classifier
@@ -56,6 +56,18 @@ _YES = {"si", "vale", "ok", "okay", "dale", "anadelo", "guardalo", "perfecto", "
 _NO = {"no", "cancela", "cancelar", "cancelalo", "olvidalo"}
 
 
+class Assistant(Protocol):
+    """What the bot needs from HomeOps (or, in tests, from the inventory agent alone)."""
+
+    def pending(self, thread: str) -> PendingReceipt | None: ...
+
+    def set_pending(
+        self, thread: str, pending: PendingReceipt | None, *, note: str | None = None
+    ) -> None: ...
+
+    def chat(self, thread: str, household_id: int, text: str) -> Turn: ...
+
+
 @dataclass
 class Deps:
     """What the handlers need from the rest of HomeOps; tests pass fakes."""
@@ -63,7 +75,7 @@ class Deps:
     allowed_users: frozenset[int]
     read_receipt: Callable[[bytes], ReceiptParse]
     sessions: Callable[[], AbstractContextManager[Session]]
-    agent: InventoryAgent
+    agent: Assistant
     classify: Classifier | None = None
     # One receipt at a time: two photos at once would fight over the GPU
     vision_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -363,8 +375,10 @@ def postgres_checkpointer(database_url: str) -> Any:
 
 
 def main() -> int:
+    from homeops.agents.inventory import InventoryAgent
     from homeops.config import get_settings
     from homeops.db import session_scope
+    from homeops.graph import HomeOps
     from homeops.llm import get_chat_model
     from homeops.tools.expiry import llm_classifier
     from homeops.vision.receipt import parse_receipt
@@ -382,11 +396,11 @@ def main() -> int:
         return 1
 
     classify = llm_classifier()
-    agent = InventoryAgent(
-        get_chat_model(),
-        session_scope,
+    model = get_chat_model()
+    agent = HomeOps(
+        model,
+        InventoryAgent(model, session_scope, classify=classify),
         checkpointer=postgres_checkpointer(settings.database_url),
-        classify=classify,
     )
     deps = Deps(
         allowed_users=frozenset(settings.telegram_allowed_users),

@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session
 
 from homeops.db.models import Unit
 from homeops.tools.expiry import Classifier
+from homeops.tools.matching import matches
 from homeops.tools.pantry import (
     AddItemsArgs,
     AddItemsResult,
@@ -296,6 +297,64 @@ _DATE = re.compile(
 )
 _PAST_DAY = re.compile(r"\b(ayer|anteayer)\b", re.I)
 
+# "dos bricks de leche de 1 litro" is 2 l, but the model writes 2 units (or 1 l)
+_COUNTS = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5}
+_COUNTS |= {"seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12}
+_SIZES = {"un": 1.0, "una": 1.0, "medio": 0.5, "media": 0.5}
+_PACK_UNITS = {
+    "litro": Unit.L, "litros": Unit.L, "l": Unit.L, "mililitros": Unit.ML, "ml": Unit.ML,
+    "kilo": Unit.KG, "kilos": Unit.KG, "kg": Unit.KG, "gramos": Unit.G, "gr": Unit.G, "g": Unit.G,
+}  # fmt: skip
+_CONTAINER = (
+    r"bricks?|botellas?|botellines?|paquetes?|latas?|bolsas?|botes?|tarros?"
+    r"|cart[oó]n(?:es)?|packs?|garrafas?|tetrabriks?|mallas?|bandejas?"
+)
+_PACK = re.compile(
+    rf"(?<![\w,.])(?P<count>\d+|{'|'.join(_COUNTS)})\s+(?:(?:{_CONTAINER})\s+)?de\s+"
+    r"(?P<product>[^\W\d_]+(?:\s+[^\W\d_]+){0,4}?)\s+de\s+"
+    rf"(?P<size>\d+(?:[.,]\d+)?|{'|'.join(_SIZES)})\s*"
+    r"(?P<unit>litros?|mililitros|ml|kilos?|kg|gramos|gr|g|l)\b",
+    re.I,
+)
+
+
+@dataclass(frozen=True)
+class _Pack:
+    product: str
+    count: int
+    size: float
+    unit: Unit
+
+
+def _packs(said: str) -> list[_Pack]:
+    """Packs with a size the user named: "3 botellas de agua de 1,5 l"."""
+    found = []
+    for m in _PACK.finditer(said):
+        count, size = m["count"].lower(), m["size"].lower()
+        found.append(
+            _Pack(
+                product=m["product"],
+                count=int(count) if count.isdigit() else _COUNTS[count],
+                size=_SIZES[size] if size in _SIZES else float(size.replace(",", ".")),
+                unit=_PACK_UNITS[m["unit"].lower()],
+            )
+        )
+    return found
+
+
+def _ground_pack(item: dict[str, Any], packs: list[_Pack]) -> None:
+    """Turn a count of packs into the total amount, only where it is clearly that."""
+    name = item.get("name")
+    pack = next((p for p in packs if isinstance(name, str) and matches(p.product, name)), None)
+    if pack is None:
+        return
+    quantity, unit = item.get("quantity"), item.get("unit")
+    counted_packs = quantity == pack.count and unit == Unit.UNIT.value
+    dropped_count = pack.count > 1 and quantity == pack.size and unit == pack.unit.value
+    if counted_packs or dropped_count:
+        item["quantity"] = round(pack.count * pack.size, 3)
+        item["unit"] = pack.unit.value
+
 
 def _last_user_text(messages: list[AnyMessage]) -> str:
     for message in reversed(messages):
@@ -319,6 +378,10 @@ def ground(name: str, args: dict[str, Any], said: str) -> dict[str, Any]:
                 target.pop("expires_at", None)
         if not _DATE.search(said) and not _PAST_DAY.search(said):
             args.pop("purchased_at", None)
+        if packs := _packs(said):
+            for item in args.get("items", []):
+                if isinstance(item, dict):
+                    _ground_pack(item, packs)
     return args
 
 
