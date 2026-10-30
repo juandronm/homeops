@@ -1,0 +1,121 @@
+"""The supervisor graph with a scripted model: routing, meals stand-in, inventory subgraph."""
+
+from contextlib import AbstractContextManager
+
+import pytest
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from sqlalchemy.orm import Session
+
+from homeops.agents.inventory import InventoryAgent
+from homeops.graph import HomeOps
+from homeops.graph.supervisor import MEALS_SOON
+from tests.agents.test_inventory_agent import _receipt, _stock, hid, reuse
+from tests.fake_llm import ScriptedModel, call, tools
+
+__all__ = ["hid"]  # fixture
+
+THREAD = "telegram:1"
+
+
+def _no_db() -> AbstractContextManager[Session]:
+    raise AssertionError("this test should not touch the database")
+
+
+def _homeops(
+    model: ScriptedModel, session: Session | None = None, saver: InMemorySaver | None = None
+) -> HomeOps:
+    sessions = reuse(session) if session is not None else _no_db
+    return HomeOps(model, InventoryAgent(model, sessions), checkpointer=saver or InMemorySaver())
+
+
+def _router_prompt(model: ScriptedModel, n: int = 0) -> str:
+    system = model.seen[n][0]
+    assert isinstance(system, SystemMessage)
+    return system.text
+
+
+def test_meal_questions_go_to_the_meals_agent() -> None:
+    model = ScriptedModel.replying('{"agent": "meals"}')
+    homeops = _homeops(model)
+
+    turn = homeops.chat(THREAD, 1, "¿Qué hago hoy para cenar?")
+
+    assert turn.reply == MEALS_SOON
+    assert len(model.seen) == 1  # only the router ran
+    assert "You route messages" in _router_prompt(model)
+    assert "user: ¿Qué hago hoy para cenar?" in model.seen[0][1].text
+    assert homeops.graph.get_state(homeops._config(THREAD)).values["route"] == "meals"
+
+
+@pytest.mark.db
+def test_an_unreadable_route_falls_back_to_inventory(session: Session, hid: int) -> None:
+    # Two unreadable routes, then the inventory agent answers (twice: no tool ran)
+    model = ScriptedModel.replying("no sé", "tampoco", "¡Hola!", "¡Hola! ¿En qué te ayudo?")
+    homeops = _homeops(model, session)
+
+    turn = homeops.chat(THREAD, hid, "hola")
+
+    assert turn.reply == "¡Hola! ¿En qué te ayudo?"
+    assert "pantry assistant" in _router_prompt(model, 2)  # the inventory agent answered
+
+
+@pytest.mark.db
+def test_pantry_messages_run_the_inventory_agent(session: Session, hid: int) -> None:
+    model = ScriptedModel.replying(
+        '{"agent": "inventory"}',
+        tools(call("consume_item", name="yogur", quantity=2)),
+        "Quedan 2 yogures.",
+        '{"agent": "inventory"}',
+        tools(call("list_pantry", name="yogur")),
+        "Te quedan 2 yogures.",
+    )
+    homeops = _homeops(model, session)
+
+    turn = homeops.chat(THREAD, hid, "Me he comido 2 yogures")
+
+    assert turn.reply == "Quedan 2 yogures."
+    assert _stock(session, hid)["Yogur natural"] == 2
+    # The next message: the router is told who answered before, and sees the conversation
+    homeops.chat(THREAD, hid, "¿cuántos quedan?")
+    router = model.seen[3]
+    assert "answered just before: inventory" in router[0].text
+    assert router[1].text.splitlines() == [
+        "user: Me he comido 2 yogures",
+        "assistant: Quedan 2 yogures.",
+        "user: ¿cuántos quedan?",
+    ]
+
+
+@pytest.mark.db
+def test_a_pending_receipt_skips_the_router(session: Session, hid: int) -> None:
+    model = ScriptedModel.replying(
+        tools(call("receipt_remove_line", number=2)), "Quitada la cerveza."
+    )
+    homeops = _homeops(model, session)
+    homeops.set_pending(THREAD, _receipt(), note="He leído un ticket.")
+
+    turn = homeops.chat(THREAD, hid, "quita la cerveza")
+
+    assert turn.reply == "Quitada la cerveza."
+    assert "A receipt is waiting" in _router_prompt(model)  # first call is the inventory agent
+    assert turn.after is not None and [i.name for i in turn.after.draft.items] == ["Leche entera"]
+    assert homeops.pending(THREAD) == turn.after
+
+
+def test_threads_saved_by_the_inventory_agent_still_load() -> None:
+    """Chats from before the supervisor (Phase 1) keep their pending receipt."""
+    saver = InMemorySaver()
+    old = InventoryAgent(ScriptedModel.replying(), _no_db, checkpointer=saver)
+    old.set_pending(THREAD, _receipt(), note="He leído un ticket.")
+
+    homeops = _homeops(ScriptedModel.replying(), saver=saver)
+
+    pending = homeops.pending(THREAD)
+    assert pending is not None and pending.key == "abc"
+    homeops.set_pending(THREAD, None)
+    assert homeops.pending(THREAD) is None
+    messages = homeops.graph.get_state(homeops._config(THREAD)).values["messages"]
+    assert [m.text for m in messages] == ["He leído un ticket."]
+    assert not any(isinstance(m, HumanMessage) for m in messages)
+    assert isinstance(messages[0], AIMessage)

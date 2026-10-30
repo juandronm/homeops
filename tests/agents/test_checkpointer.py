@@ -28,3 +28,22 @@ def test_pending_receipt_survives_a_restart(db_url: URL, session: Session) -> No
     assert pending is not None and pending.key == "abc"
     assert [i.name for i in pending.draft.items] == ["Leche entera", "Cerveza lata"]
     assert after.pending("telegram:2") is None
+
+
+def test_supervisor_reads_threads_saved_before_it_existed(db_url: URL, session: Session) -> None:
+    """Phase 1 chats in Postgres keep their pending receipt under the Phase 2 supervisor."""
+    from homeops.graph import HomeOps
+
+    url = db_url.render_as_string(hide_password=False)
+    old = InventoryAgent(
+        ScriptedModel.replying(), reuse(session), checkpointer=postgres_checkpointer(url)
+    )
+    old.set_pending("telegram:3", _receipt(), note="He leído un ticket.")
+
+    model = ScriptedModel.replying()
+    homeops = HomeOps(
+        model, InventoryAgent(model, reuse(session)), checkpointer=postgres_checkpointer(url)
+    )
+
+    pending = homeops.pending("telegram:3")
+    assert pending is not None and pending.key == "abc"

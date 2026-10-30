@@ -343,15 +343,22 @@ homeops/
 
 **Inventory agent benchmark (36 cases, `qwen3:8b`):** 100% pass (36/36), median 1.4 s per message, max 2.6 s. Adding, using up, removing, questions, ambiguous names («la leche» → «¿entera o semidesnatada?»), receipt corrections and chit-chat all pass.
 
-**Exit:** send a photo of a Mercadona receipt in Telegram → pantry updated with items and expiry dates; "what expires this week?" answers correctly.
+**Exit:** send a photo of a Mercadona receipt in Telegram → pantry updated with items and expiry dates; "what expires this week?" answers correctly. ✅ Passed on real Mercadona receipts (30 Oct 2026), including a pending receipt surviving a bot restart.
 
 ### Phase 2 — Supervisor graph + Meal Planner (weeks 4–5)
 
-- [ ] `HouseholdState` and the supervisor/router node
+- [x] `HouseholdState` and the supervisor/router node (`src/homeops/graph/`)
+  - [x] `START → supervisor → inventory | meals → END`; the inventory agent is a subgraph, unchanged
+  - [x] Router: one structured-output call (`Route`), told which agent answered last so «la entera» or «¿y mañana?» stay put; a pending receipt skips it; an unreadable answer falls back to inventory
+  - [x] `meals` answers «pronto…» until the Meal Planner exists
+  - [x] Phase 1 chats saved in Postgres (and their pending receipt) still load
+  - [x] Benchmark: `uv run python -m evals.benchmarks.routing` (40 Spanish messages, incl. follow-ups and topic switches)
 - [ ] Postgres checkpointer, one thread per household
 - [ ] Member profiles (diet, allergies, dislikes, targets) via chat
 - [ ] Meal Planner agent: expiring-first planning, constraint checks, nutrition summary
 - [ ] Shopping-list delta (plan ingredients − pantry)
+
+**Routing benchmark (40 cases, `qwen3:8b`):** 100% (pantry, small talk, meals, follow-ups, topic switches), median 0.26 s per message.
 
 **Exit:** "plan my week" returns a 7-day plan that uses expiring items, follows every allergy, and outputs a shopping list.
 
@@ -439,7 +446,7 @@ homeops/
 
 ## Getting started
 
-> Phase 0 (foundations) is done: steps 1–6a below work today. Phase 1 is under way: the Telegram bot (6b) reads receipts into the pantry.
+> Phases 0 and 1 are done: the Telegram bot (6b) reads receipts into the pantry and chats about it. Phase 2 (supervisor + Meal Planner) is under way.
 
 ```bash
 # 1. Clone and install
@@ -464,6 +471,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run pytest                                       # `llm` tests need Ollama, `db` tests Postgres; else skipped
 uv run python -m evals.benchmarks.tool_calling      # tool-calling benchmark (>= 90% to pass)
 uv run python -m evals.benchmarks.inventory_agent   # inventory agent on 36 chat messages (>= 90% to pass)
+uv run python -m evals.benchmarks.routing           # supervisor routing on 40 messages (>= 95% to pass)
 uv run python -m evals.benchmarks.model_swap        # text <-> vision swap time
 
 # 6a. Create the database tables
