@@ -242,8 +242,10 @@ homeops/
 ├── pyproject.toml
 ├── docker-compose.yml
 ├── .env.example
+├── langgraph.json             # `langgraph dev` / Studio entry point
 ├── src/homeops/
 │   ├── config.py              # settings (pydantic-settings)
+│   ├── studio.py              # the graph as LangGraph Studio loads it
 │   ├── llm/                   # OpenAI-compatible client, structured-output helpers
 │   ├── graph/                 # LangGraph: state, supervisor, routing, approvals
 │   ├── agents/
@@ -479,7 +481,26 @@ uv run alembic upgrade head
 
 # 6b. Run the Telegram bot (needs Ollama, Postgres and the two TELEGRAM_* values)
 uv run python -m homeops.bot
+
+# 7. (Optional) Inspect the graph in LangGraph Studio (needs Ollama and Postgres)
+uv run langgraph dev
 ```
+
+### Inspecting the graph (LangGraph Studio)
+
+`uv run langgraph dev` starts a local LangGraph server with the same supervisor and agents as the bot (`langgraph.json` → `src/homeops/studio.py`) and opens Studio in the browser (`https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`). Studio draws the graph (`supervisor → inventory (agent ⇄ tools) | meals`), runs messages step by step and shows the state after each node, including the `route` the supervisor picked.
+
+1. Pick the **homeops** graph. If Studio asks you to sign in, a free LangSmith account works.
+2. Set the run's context to a household: `{"household_id": 1}`. Runs fail without one.
+3. Add a human message («¿tengo huevos?», «¿qué ceno hoy?») and submit.
+
+Notes:
+
+- **The tools change the real pantry** of that household, so use a test household, not the one the Telegram bot uses.
+- The dev server keeps its own in-memory conversations; Telegram chats in Postgres are not shown.
+- The Studio page is loaded from LangChain's site but talks to the server on your PC. With no `LANGSMITH_API_KEY` in `.env`, no traces are uploaded.
+- To see the graph without Studio, print it as Mermaid and paste it into [mermaid.live](https://mermaid.live):
+  `uv run python -c "from homeops.studio import graph; print(graph.get_graph(xray=True).draw_mermaid())"`
 
 `.env` variables:
 
