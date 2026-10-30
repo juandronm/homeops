@@ -326,7 +326,7 @@ homeops/
   - [x] `agent → tools → agent` loop on `qwen3:8b`; the model picks tools, the pantry tools make every change
   - [x] One conversation per chat in Postgres (LangGraph `PostgresSaver`): a pending receipt survives a restart
   - [x] `receipt_*` correction tools offered only while a receipt is pending
-  - [x] Guards for a small model: a reply with no tool call gets one retry (Ollama ignores `tool_choice`), places and expiry dates the user never said are dropped, "all of it" written as `0` or `1 unit` is read as all
+  - [x] Guards for a small model: a reply with no tool call gets one retry (Ollama ignores `tool_choice`), places and expiry dates the user never said are dropped, "all of it" written as `0` or `1 unit` is read as all, packs with a size («dos bricks de leche de 1 litro») become the total amount (2 l)
   - [x] Benchmark: `uv run python -m evals.benchmarks.inventory_agent` (36 Spanish messages, checks the pantry state they leave)
 
 **Receipt benchmark so far (12 synthetic receipts, 120 lines, `qwen2.5vl:7b`):**
@@ -341,7 +341,7 @@ homeops/
 | Wrong quantities marked ❓ for the user | 56% |
 | Time per receipt | median 17 s, max 32 s (plus ~9 s model swap) |
 
-**Inventory agent benchmark (36 cases, `qwen3:8b`):** 97% pass (35/36), median 1.4 s per message, max 2.2 s. Using up, removing, questions, ambiguous names («la leche» → «¿entera o semidesnatada?»), receipt corrections and chit-chat: 100%. Known miss: «dos bricks de leche de 1 litro» is stored as 2 units, not 2 l.
+**Inventory agent benchmark (36 cases, `qwen3:8b`):** 100% pass (36/36), median 1.4 s per message, max 2.6 s. Adding, using up, removing, questions, ambiguous names («la leche» → «¿entera o semidesnatada?»), receipt corrections and chit-chat all pass.
 
 **Exit:** send a photo of a Mercadona receipt in Telegram → pantry updated with items and expiry dates; "what expires this week?" answers correctly.
 
