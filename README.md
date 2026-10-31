@@ -379,7 +379,10 @@ homeops/
 
 ### Phase 3 — Procurement & price comparison (weeks 6–7)
 
-- [ ] `PriceProvider` interface + `MockPriceProvider`
+- [x] `PriceProvider` interface + `MockPriceProvider` (`src/homeops/providers/`)
+  - [x] `StoreProduct`: pack price, pack size and unit price (€/kg, €/l, €/unit, as on Spanish shelf labels)
+  - [x] Mock catalogue (`src/homeops/data/mock_prices.csv`): ~50 everyday products for two stores, invented fixed prices, each store cheaper on different items
+  - [x] `search(query)`: word matching both ways (plurals and accents ignored), cheapest per kg/l/unit first
 - [ ] `MercadonaProvider` (catalogue sync, caching, rate limiting)
 - [ ] Product catalogue embeddings (bge-m3) in pgvector + matching pipeline
 - [ ] Substitution logic (brand / size / category)
