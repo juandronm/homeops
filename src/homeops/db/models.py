@@ -143,3 +143,17 @@ class PantryItem(TimestampMixin, Base):
 
     household: Mapped[Household] = relationship(back_populates="pantry_items")
     product: Mapped[Product | None] = relationship()
+
+
+class MealPlan(TimestampMixin, Base):
+    """A week of lunches and dinners proposed by the meals agent."""
+
+    __tablename__ = "meal_plans"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    household_id: Mapped[int] = mapped_column(
+        ForeignKey("households.id", ondelete="CASCADE"), index=True
+    )
+    week_start: Mapped[date]  # first planned day
+    # [{"date": "2026-11-02", "lunch": {...}, "dinner": {...}}, ...]
+    days: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
