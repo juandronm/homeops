@@ -10,6 +10,7 @@ from homeops.tools.meals import (
     PlanWeekArgs,
     WeekPlan,
     get_meal_plan,
+    get_shopping_list,
     plan_week,
 )
 from homeops.tools.pantry import AddItemsArgs, NewItem, add_items, household_today
@@ -121,3 +122,19 @@ def test_get_meal_plan(session: Session, hid: int) -> None:
     weekday = second["day"].split("(")[1].rstrip(")")
     by_name = get_meal_plan(session, hid, GetMealPlanArgs.model_validate({"day": weekday}))
     assert by_name["days"] == tomorrow["days"]
+
+
+def test_shopping_list_follows_the_pantry(session: Session, hid: int) -> None:
+    assert get_shopping_list(session, hid) == {"status": "no_plan"}
+    plan = week(meal("Arroz con pollo", "arroz", "pollo", "pimiento"), meal("Tortilla", "huevos"))
+    result = plan_week(session, hid, PlanWeekArgs(), ScriptedModel.replying(_json(plan)))
+    assert "🛒 Para comprar (4): calabacín, huevos, patata, pimiento" in result.text
+
+    add_items(
+        session, hid, AddItemsArgs(items=[NewItem(name="huevos", quantity=6, unit=Unit.UNIT)])
+    )
+
+    assert get_shopping_list(session, hid) == {
+        "status": "found",
+        "to_buy": ["calabacín", "patata", "pimiento"],
+    }

@@ -5,6 +5,7 @@ from homeops.tools.meals import (
     allergy_problems,
     format_plan,
     repeated_dishes,
+    shopping_list,
 )
 from homeops.tools.members import MemberView
 
@@ -64,7 +65,7 @@ def test_format_plan() -> None:
         for n in range(2, 9)
     ]
 
-    text = format_plan(days, used=["Leche entera"], unused=["Yogur"])
+    text = format_plan(days, used=["Leche entera"], unused=["Yogur"], to_buy=["ajo", "pan"])
 
     assert text.splitlines()[:5] == [
         "🥗 Menú del 02/11 al 08/11",
@@ -74,7 +75,8 @@ def test_format_plan() -> None:
         "  Cena: Cena 2",
     ]
     assert "♻️ Aprovecha lo que caduca pronto: Leche entera" in text
-    assert text.endswith("⚠️ Caduca pronto y no está en el menú: Yogur")
+    assert "⚠️ Caduca pronto y no está en el menú: Yogur" in text
+    assert text.endswith("🛒 Para comprar (2): ajo, pan")
 
 
 def test_repeated_dishes() -> None:
@@ -91,3 +93,22 @@ def test_wishes_the_user_never_said_are_dropped() -> None:
     assert ground("plan_week", {"wishes": "sin carne roja"}, said) == {}
     assert ground("plan_week", {"wishes": "cenas ligeras"}, said) == {"wishes": "cenas ligeras"}
     assert ground("plan_week", {"wishes": "cena ligera"}, said) == {"wishes": "cena ligera"}
+
+
+def test_shopping_list_is_what_the_pantry_lacks() -> None:
+    days = [
+        {
+            "date": "2026-11-02",
+            "lunch": {"name": "x", "ingredients": ["Lentejas", "chorizo", "ajo", "sal", "agua"]},
+            "dinner": {"name": "y", "ingredients": ["pechuga de pollo", "Ajo", "Espárragos"]},
+        },
+        {
+            "date": "2026-11-03",
+            "lunch": {"name": "z", "ingredients": ["lenteja", "arroz"]},
+            "dinner": {"name": "w", "ingredients": ["aceite de oliva"]},
+        },
+    ]
+    pantry = ["Lentejas pardinas", "Pollo", "Arroz"]
+
+    # ingredients once each, staples left out, sorted ignoring accents and case
+    assert shopping_list(days, pantry) == ["aceite de oliva", "ajo", "chorizo", "Espárragos"]

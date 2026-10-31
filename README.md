@@ -367,11 +367,14 @@ homeops/
   - [x] `get_meal_plan(day)`: «¿qué ceno mañana?», «¿y el martes?» (code labels the days, the model does not count)
   - [ ] Nutrition summary (needs nutrition data)
   - [ ] Variety: after the retry some dishes still repeat on `qwen3:8b`
-- [ ] Shopping-list delta (plan ingredients − pantry)
+- [x] Shopping-list delta (plan ingredients − pantry)
+  - [x] Every new plan ends with «🛒 Para comprar»: its ingredients with nothing like them in the pantry (water and salt left out)
+  - [x] «¿qué tengo que comprar?» → `get_shopping_list`: rebuilt from the plan's remaining days and the current pantry, so what you buy and add drops off
+  - [ ] Amounts: names only for now, the plan has no quantities
 
 **Routing benchmark (40 cases, `qwen3:8b`):** 100% (pantry, small talk, meals, follow-ups, topic switches), median 0.26 s per message.
 
-**Exit:** "plan my week" returns a 7-day plan that uses expiring items, follows every allergy, and outputs a shopping list.
+**Exit:** "plan my week" returns a 7-day plan that uses expiring items, follows every allergy, and outputs a shopping list. ✅ Passed with `qwen3:8b` on a test household (31 Oct 2026): 7 days in ~50 s, the allergy check caught «Arroz con mariscos» for a shellfish allergy and the retry replaced it, 3 of 4 expiring items used, shopping list shrinks after «he comprado ajo y cebollas».
 
 ### Phase 3 — Procurement & price comparison (weeks 6–7)
 
