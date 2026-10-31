@@ -97,7 +97,7 @@ flowchart TD
 
 - **Supervisor + specialists.** A LangGraph supervisor node (the "COO") reads each request and routes it to one or more specialist agents. Agents can hand work to each other through the supervisor. For example, Meal Planner → Procurement → Finance for "plan my week and order what's missing".
 - **Shared typed state.** All agents read and write a `HouseholdState` (Pydantic / `TypedDict`) holding the current request, pantry snapshot, draft plan, draft cart, budget status and pending approvals.
-- **Durable conversations.** A Postgres checkpointer persists graph state per household thread, so conversations survive restarts and can pause for days.
+- **Durable conversations.** A Postgres checkpointer persists graph state per chat thread, so conversations survive restarts and can pause for days.
 - **Human-in-the-loop.** Anything that spends money or changes the budget triggers a LangGraph `interrupt()`. The user gets Telegram inline buttons (✅ Approve / ✏️ Edit / ❌ Reject) and the graph resumes from the answer.
 - **Proactivity.** APScheduler jobs start graph runs on a schedule (expiry scan, weekly plan, budget digest) and post the results to the household chat.
 - **LLM for language, code for maths.** Models handle understanding, extraction and planning. Cart optimisation, unit-price comparison and budget arithmetic are deterministic Python.
@@ -355,7 +355,8 @@ homeops/
   - [x] `meals` is its own agent (`src/homeops/agents/meals.py`), a subgraph like inventory
   - [x] Phase 1 chats saved in Postgres (and their pending receipt) still load
   - [x] Benchmark: `uv run python -m evals.benchmarks.routing` (40 Spanish messages, incl. follow-ups and topic switches)
-- [ ] Postgres checkpointer, one thread per household
+- [x] Postgres checkpointer: every conversation (supervisor, inventory and meals) survives a restart (`tests/agents/test_checkpointer.py`)
+  - [x] One thread per Telegram chat. A single user's chat is the household's; per-household threads wait for group chats (Phase 5)
 - [x] Member profiles (diet, allergies, dislikes, targets) via chat
   - [x] `get_member_profiles` / `set_member_profile` tools (`src/homeops/tools/members.py`), used by the meals agent
   - [x] «Ana es alérgica a los frutos secos» updates Ana; an unknown name («Lucas no come pescado») adds a member, e.g. a child without Telegram
