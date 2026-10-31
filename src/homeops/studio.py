@@ -8,6 +8,7 @@ context, e.g. {"household_id": 1}. The tools change the real pantry.
 from typing import Any
 
 from homeops.agents.inventory import InventoryAgent
+from homeops.agents.meals import MealsAgent
 from homeops.db import session_scope
 from homeops.graph import HomeOps
 from homeops.llm import get_chat_model
@@ -17,7 +18,7 @@ from homeops.tools.expiry import llm_classifier
 def make_graph() -> Any:
     model = get_chat_model()
     inventory = InventoryAgent(model, session_scope, classify=llm_classifier())
-    return HomeOps(model, inventory).graph
+    return HomeOps(model, inventory, MealsAgent(model, session_scope)).graph
 
 
 graph = make_graph()

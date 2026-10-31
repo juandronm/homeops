@@ -8,7 +8,7 @@ already known: a receipt waiting for confirmation always goes to inventory.
 If the model's answer cannot be read, the message goes to inventory, which
 is what HomeOps did before it had a supervisor.
 
-The inventory agent's own graph is added as a subgraph node, so its tools,
+Each specialist agent's own graph is added as a subgraph node, so its tools,
 guards and benchmark are unchanged. One checkpointer, on this graph, keeps
 the whole conversation per chat thread.
 """
@@ -24,6 +24,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from homeops.agents.inventory import Context, InventoryAgent, PendingReceipt, Turn
+from homeops.agents.meals import MealsAgent
 from homeops.graph.state import Agent, HouseholdState
 from homeops.llm.structured import StructuredOutputError, structured_call
 
@@ -52,11 +53,6 @@ A short follow-up ("la entera", "sí", "2 kg", "¿y mañana?") goes to the agent
 answered just before: {previous}.
 Reply with JSON only."""
 
-MEALS_SOON = (
-    "🥗 Pronto podré planificar los menús de la semana. De momento llevo la despensa: "
-    "dime qué compras, qué gastas o pregúntame qué caduca."
-)
-
 
 def _transcript(messages: list[AnyMessage], limit: int) -> str:
     """The last few user / assistant lines, as plain text for the router."""
@@ -76,15 +72,17 @@ class HomeOps:
         self,
         model: BaseChatModel,
         inventory: InventoryAgent,
+        meals: MealsAgent,
         *,
         checkpointer: BaseCheckpointSaver[Any] | None = None,
         history: int = 6,
     ) -> None:
         self.model = model
         self.inventory = inventory
+        self.meals = meals
         self.history = history
-        # the inventory loop plus the supervisor and its answer node
-        self.recursion_limit = inventory.recursion_limit + 2
+        # the longer agent loop plus the supervisor and the subgraph node
+        self.recursion_limit = max(inventory.recursion_limit, meals.recursion_limit) + 2
         self.graph = self._build().compile(checkpointer=checkpointer)
 
     # ------------------------------------------------------------- routing
@@ -111,16 +109,13 @@ class HomeOps:
             logger.info("route -> %s", agent)
             return {"route": agent}
 
-        def meals(state: HouseholdState) -> dict[str, Any]:
-            return {"messages": [AIMessage(MEALS_SOON)]}
-
         def pick(state: HouseholdState) -> str:
             return state.get("route") or FALLBACK
 
         graph = StateGraph(HouseholdState, context_schema=Context)
         graph.add_node("supervisor", supervisor)
         graph.add_node("inventory", self.inventory.graph)
-        graph.add_node("meals", meals)
+        graph.add_node("meals", self.meals.graph)
         graph.add_edge(START, "supervisor")
         graph.add_conditional_edges("supervisor", pick, list(AGENTS))
         for agent in AGENTS:

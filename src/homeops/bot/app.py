@@ -376,6 +376,7 @@ def postgres_checkpointer(database_url: str) -> Any:
 
 def main() -> int:
     from homeops.agents.inventory import InventoryAgent
+    from homeops.agents.meals import MealsAgent
     from homeops.config import get_settings
     from homeops.db import session_scope
     from homeops.graph import HomeOps
@@ -400,6 +401,7 @@ def main() -> int:
     agent = HomeOps(
         model,
         InventoryAgent(model, session_scope, classify=classify),
+        MealsAgent(model, session_scope),
         checkpointer=postgres_checkpointer(settings.database_url),
     )
     deps = Deps(

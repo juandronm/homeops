@@ -5,6 +5,7 @@ from sqlalchemy import URL
 from sqlalchemy.orm import Session
 
 from homeops.agents.inventory import InventoryAgent
+from homeops.agents.meals import MealsAgent
 from homeops.bot.app import postgres_checkpointer
 from tests.agents.test_inventory_agent import _receipt, reuse
 from tests.fake_llm import ScriptedModel
@@ -42,7 +43,10 @@ def test_supervisor_reads_threads_saved_before_it_existed(db_url: URL, session: 
 
     model = ScriptedModel.replying()
     homeops = HomeOps(
-        model, InventoryAgent(model, reuse(session)), checkpointer=postgres_checkpointer(url)
+        model,
+        InventoryAgent(model, reuse(session)),
+        MealsAgent(model, reuse(session)),
+        checkpointer=postgres_checkpointer(url),
     )
 
     pending = homeops.pending("telegram:3")
