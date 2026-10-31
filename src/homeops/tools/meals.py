@@ -1,4 +1,4 @@
-"""Meal plan tools: plan the week, show the saved plan.
+"""Meal plan tools: plan the week, show the saved plan, list what to buy.
 
 The model drafts the dishes; code decides whether the plan is safe. Every
 dish is checked against every member's allergies with a keyword table (the
@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from homeops.db.models import MealPlan
 from homeops.llm.structured import structured_call
-from homeops.tools.matching import contains, matches, same_name
+from homeops.tools.matching import contains, matches, normalise, same_name
 from homeops.tools.members import MemberView, get_member_profiles
 from homeops.tools.pantry import ListPantryArgs, household_today, list_pantry
 
@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 
 DAYS = 7
 EXPIRING_DAYS = 7  # items expiring within this many days should be used first
+# Never worth a line on the shopping list
+STAPLES = ("agua", "sal")
 WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
 # ----------------------------------------------------------------- allergens
@@ -137,6 +139,10 @@ class GetMealPlanArgs(BaseModel):
     )
 
 
+class GetShoppingListArgs(BaseModel):
+    """What to buy for the rest of the saved meal plan: its ingredients not in the pantry."""
+
+
 class PlanWeekResult(BaseModel):
     status: Literal["planned", "unsafe"]
     text: str = Field(description="The plan, ready to send to the user")
@@ -175,6 +181,22 @@ def repeated_dishes(plan: WeekPlan) -> list[str]:
             else:
                 seen.append(meal.name)
     return repeats
+
+
+def shopping_list(days: list[dict[str, Any]], pantry: list[str]) -> list[str]:
+    """Ingredients of `days` with nothing like them in the pantry, alphabetical.
+
+    shortcut: names only, no amounts (the plan has none); a pantry item with the
+    same name counts as enough. Add amounts when the plan gets quantities.
+    """
+    wanted: list[str] = []
+    for day in days:
+        for meal in (day["lunch"], day["dinner"]):
+            for ingredient in meal["ingredients"]:
+                if not any(same_name(ingredient, w) for w in [*wanted, *STAPLES]):
+                    wanted.append(ingredient)
+    missing = [w for w in wanted if not any(matches(w, name) for name in pantry)]
+    return sorted(missing, key=normalise)
 
 
 def _used(name: str, plan: WeekPlan) -> bool:
@@ -242,7 +264,9 @@ def _days(start: date, plan: WeekPlan) -> list[dict[str, Any]]:
     ]
 
 
-def format_plan(days: list[dict[str, Any]], used: list[str], unused: list[str]) -> str:
+def format_plan(
+    days: list[dict[str, Any]], used: list[str], unused: list[str], to_buy: list[str]
+) -> str:
     first, last = date.fromisoformat(days[0]["date"]), date.fromisoformat(days[-1]["date"])
     lines = [f"🥗 Menú del {first:%d/%m} al {last:%d/%m}"]
     for day in days:
@@ -257,6 +281,8 @@ def format_plan(days: list[dict[str, Any]], used: list[str], unused: list[str]) 
         lines += ["", f"♻️ Aprovecha lo que caduca pronto: {', '.join(used)}"]
     if unused:
         lines += [f"⚠️ Caduca pronto y no está en el menú: {', '.join(unused)}"]
+    if to_buy:
+        lines += ["", f"🛒 Para comprar ({len(to_buy)}): {', '.join(to_buy)}"]
     return "\n".join(lines)
 
 
@@ -320,16 +346,34 @@ def plan_week(
     names = list(dict.fromkeys(i.name for i in expiring))
     used = [n for n in names if _used(n, plan)]
     unused = [n for n in names if n not in used]
-    return PlanWeekResult(status="planned", text=format_plan(days, used, unused))
+    to_buy = shopping_list(days, [i.name for i in items])
+    return PlanWeekResult(status="planned", text=format_plan(days, used, unused, to_buy))
+
+
+def _latest(session: Session, household_id: int) -> MealPlan | None:
+    return session.scalars(
+        select(MealPlan).where(MealPlan.household_id == household_id).order_by(MealPlan.id.desc())
+    ).first()
+
+
+def get_shopping_list(session: Session, household_id: int) -> dict[str, Any]:
+    """Recomputed each time, so what was bought since (and added to the pantry) drops off."""
+    plan = _latest(session, household_id)
+    if plan is None:
+        return {"status": "no_plan"}
+    today = household_today(session, household_id).isoformat()
+    days = [d for d in plan.days if d["date"] >= today]  # ISO dates sort as text
+    if not days:
+        return {"status": "plan_over", "plan_ended": plan.days[-1]["date"]}
+    pantry = [i.name for i in list_pantry(session, household_id, ListPantryArgs())]
+    return {"status": "found", "to_buy": shopping_list(days, pantry)}
 
 
 def get_meal_plan(
     session: Session, household_id: int, args: GetMealPlanArgs | None = None
 ) -> dict[str, Any]:
     """The latest saved plan, or one day of it; days labelled "hoy", "mañana", ..."""
-    plan = session.scalars(
-        select(MealPlan).where(MealPlan.household_id == household_id).order_by(MealPlan.id.desc())
-    ).first()
+    plan = _latest(session, household_id)
     if plan is None:
         return {"status": "no_plan"}
     today = household_today(session, household_id)

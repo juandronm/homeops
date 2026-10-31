@@ -31,9 +31,11 @@ from homeops.tools.matching import contains, normalise
 from homeops.tools.meals import (
     WEEKDAYS,
     GetMealPlanArgs,
+    GetShoppingListArgs,
     PlanWeekArgs,
     PlanWeekResult,
     get_meal_plan,
+    get_shopping_list,
     plan_week,
 )
 from homeops.tools.members import (
@@ -51,6 +53,7 @@ MEAL_TOOLS: dict[str, type[BaseModel]] = {
     "set_member_profile": SetMemberProfileArgs,
     "plan_week": PlanWeekArgs,
     "get_meal_plan": GetMealPlanArgs,
+    "get_shopping_list": GetShoppingListArgs,
 }
 
 SYSTEM = """\
@@ -68,6 +71,8 @@ Use the tools, and never guess:
   with that day ("¿qué ceno mañana?" -> day="mañana");
   if there is no plan, offer to make one. Always call it: never answer about the plan
   from earlier messages.
+- what to buy, the shopping list, "¿qué tengo que comprar?" -> get_shopping_list;
+  list every item it gives, separated by commas
 If the user talks about themselves ("soy vegetariano") and you do not know their name, ask it.
 If a tool answers "ambiguous", ask which of the candidates the user means.
 Never say something was saved unless a tool did it.
@@ -170,6 +175,8 @@ class MealsAgent:
                         result = plan_week(session, hid, args, self.model)
                     case GetMealPlanArgs():
                         result = get_meal_plan(session, hid, args)
+                    case GetShoppingListArgs():
+                        result = get_shopping_list(session, hid)
                     case _:
                         raise AssertionError(f"no handler for {name}")
         except StructuredOutputError:

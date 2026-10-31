@@ -59,6 +59,7 @@ def test_meal_questions_go_to_the_meals_agent(session: Session, hid: int) -> Non
         "set_member_profile",
         "plan_week",
         "get_meal_plan",
+        "get_shopping_list",
     ]
     assert homeops.graph.get_state(homeops._config(THREAD)).values["route"] == "meals"
 
