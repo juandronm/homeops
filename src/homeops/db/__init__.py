@@ -1,7 +1,16 @@
 """Database: SQLAlchemy models, session handling and Alembic migrations."""
 
 from homeops.db.base import Base
-from homeops.db.models import EMBED_DIM, Household, Location, Member, PantryItem, Product, Unit
+from homeops.db.models import (
+    EMBED_DIM,
+    Household,
+    Location,
+    MealPlan,
+    Member,
+    PantryItem,
+    Product,
+    Unit,
+)
 from homeops.db.session import get_engine, session_scope
 
 __all__ = [
@@ -9,6 +18,7 @@ __all__ = [
     "Base",
     "Household",
     "Location",
+    "MealPlan",
     "Member",
     "PantryItem",
     "Product",

@@ -360,7 +360,13 @@ homeops/
   - [x] `get_member_profiles` / `set_member_profile` tools (`src/homeops/tools/members.py`), used by the meals agent
   - [x] «Ana es alérgica a los frutos secos» updates Ana; an unknown name («Lucas no come pescado») adds a member, e.g. a child without Telegram
   - [ ] «soy vegetariano»: the agent does not know who is writing yet, so it asks for the name
-- [ ] Meal Planner agent: expiring-first planning, constraint checks, nutrition summary
+- [x] Meal Planner agent: expiring-first planning, constraint checks
+  - [x] `plan_week` (`src/homeops/tools/meals.py`): `qwen3:8b` drafts 7 lunches + 7 dinners with every ingredient, from the pantry (soonest-expiring first) and the family profiles; saved in `meal_plans`
+  - [x] Allergies are checked by code, not the model: a keyword table of the EU allergens in Spanish («frutos secos» also catches nueces, pesto; «gluten» catches pasta, bechamel). A dish that breaks one is sent back (up to 2 retries); a plan that still breaks one is never saved or shown
+  - [x] Repeated dishes are sent back once; the plan is sent to the chat as code formats it, with what it uses from the expiring food and what it leaves out
+  - [x] `get_meal_plan(day)`: «¿qué ceno mañana?», «¿y el martes?» (code labels the days, the model does not count)
+  - [ ] Nutrition summary (needs nutrition data)
+  - [ ] Variety: after the retry some dishes still repeat on `qwen3:8b`
 - [ ] Shopping-list delta (plan ingredients − pantry)
 
 **Routing benchmark (40 cases, `qwen3:8b`):** 100% (pantry, small talk, meals, follow-ups, topic switches), median 0.26 s per message.

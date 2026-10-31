@@ -42,18 +42,24 @@ def _router_prompt(model: ScriptedModel, n: int = 0) -> str:
     return system.text
 
 
-def test_meal_questions_go_to_the_meals_agent() -> None:
+@pytest.mark.db
+def test_meal_questions_go_to_the_meals_agent(session: Session, hid: int) -> None:
     # The meals agent answers twice: no tool ran, so it is asked once more
     model = ScriptedModel.replying('{"agent": "meals"}', "Pronto.", "Pronto podré planificar.")
-    homeops = _homeops(model)
+    homeops = _homeops(model, session)
 
-    turn = homeops.chat(THREAD, 1, "¿Qué hago hoy para cenar?")
+    turn = homeops.chat(THREAD, hid, "¿Qué hago hoy para cenar?")
 
     assert turn.reply == "Pronto podré planificar."
     assert "You route messages" in _router_prompt(model)
     assert "user: ¿Qué hago hoy para cenar?" in model.seen[0][1].text
     assert "meals assistant" in _router_prompt(model, 1)
-    assert model.bound[-1] == ["get_member_profiles", "set_member_profile"]
+    assert model.bound[-1] == [
+        "get_member_profiles",
+        "set_member_profile",
+        "plan_week",
+        "get_meal_plan",
+    ]
     assert homeops.graph.get_state(homeops._config(THREAD)).values["route"] == "meals"
 
 
@@ -144,3 +150,20 @@ def test_threads_saved_by_the_inventory_agent_still_load() -> None:
     assert [m.text for m in messages] == ["He leído un ticket."]
     assert not any(isinstance(m, HumanMessage) for m in messages)
     assert isinstance(messages[0], AIMessage)
+
+
+@pytest.mark.db
+def test_a_new_plan_is_the_reply(session: Session, hid: int) -> None:
+    from tests.tools.test_meal_checks import meal, week
+
+    plan = week(meal("Lentejas", "lentejas", "zanahoria"))
+    model = ScriptedModel.replying(
+        '{"agent": "meals"}', tools(call("plan_week")), plan.model_dump_json()
+    )
+    homeops = _homeops(model, session)
+
+    turn = homeops.chat(THREAD, hid, "Planifica el menú de la semana")
+
+    assert turn.reply.startswith("🥗 Menú del")
+    assert "Comida: Lentejas" in turn.reply
+    assert len(model.seen) == 3  # router, agent, the plan itself: no retelling
