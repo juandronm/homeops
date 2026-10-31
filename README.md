@@ -352,11 +352,14 @@ homeops/
 - [x] `HouseholdState` and the supervisor/router node (`src/homeops/graph/`)
   - [x] `START → supervisor → inventory | meals → END`; the inventory agent is a subgraph, unchanged
   - [x] Router: one structured-output call (`Route`), told which agent answered last so «la entera» or «¿y mañana?» stay put; a pending receipt skips it; an unreadable answer falls back to inventory
-  - [x] `meals` answers «pronto…» until the Meal Planner exists
+  - [x] `meals` is its own agent (`src/homeops/agents/meals.py`), a subgraph like inventory
   - [x] Phase 1 chats saved in Postgres (and their pending receipt) still load
   - [x] Benchmark: `uv run python -m evals.benchmarks.routing` (40 Spanish messages, incl. follow-ups and topic switches)
 - [ ] Postgres checkpointer, one thread per household
-- [ ] Member profiles (diet, allergies, dislikes, targets) via chat
+- [x] Member profiles (diet, allergies, dislikes, targets) via chat
+  - [x] `get_member_profiles` / `set_member_profile` tools (`src/homeops/tools/members.py`), used by the meals agent
+  - [x] «Ana es alérgica a los frutos secos» updates Ana; an unknown name («Lucas no come pescado») adds a member, e.g. a child without Telegram
+  - [ ] «soy vegetariano»: the agent does not know who is writing yet, so it asks for the name
 - [ ] Meal Planner agent: expiring-first planning, constraint checks, nutrition summary
 - [ ] Shopping-list delta (plan ingredients − pantry)
 

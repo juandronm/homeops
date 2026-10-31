@@ -1,15 +1,17 @@
-"""The supervisor graph with a scripted model: routing, meals stand-in, inventory subgraph."""
+"""The supervisor graph with a scripted model: routing, meals and inventory subgraphs."""
 
 from contextlib import AbstractContextManager
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.checkpoint.memory import InMemorySaver
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from homeops.agents.inventory import InventoryAgent
+from homeops.agents.meals import MealsAgent
+from homeops.db import Member
 from homeops.graph import HomeOps
-from homeops.graph.supervisor import MEALS_SOON
 from tests.agents.test_inventory_agent import _receipt, _stock, hid, reuse
 from tests.fake_llm import ScriptedModel, call, tools
 
@@ -26,7 +28,12 @@ def _homeops(
     model: ScriptedModel, session: Session | None = None, saver: InMemorySaver | None = None
 ) -> HomeOps:
     sessions = reuse(session) if session is not None else _no_db
-    return HomeOps(model, InventoryAgent(model, sessions), checkpointer=saver or InMemorySaver())
+    return HomeOps(
+        model,
+        InventoryAgent(model, sessions),
+        MealsAgent(model, sessions),
+        checkpointer=saver or InMemorySaver(),
+    )
 
 
 def _router_prompt(model: ScriptedModel, n: int = 0) -> str:
@@ -36,16 +43,34 @@ def _router_prompt(model: ScriptedModel, n: int = 0) -> str:
 
 
 def test_meal_questions_go_to_the_meals_agent() -> None:
-    model = ScriptedModel.replying('{"agent": "meals"}')
+    # The meals agent answers twice: no tool ran, so it is asked once more
+    model = ScriptedModel.replying('{"agent": "meals"}', "Pronto.", "Pronto podré planificar.")
     homeops = _homeops(model)
 
     turn = homeops.chat(THREAD, 1, "¿Qué hago hoy para cenar?")
 
-    assert turn.reply == MEALS_SOON
-    assert len(model.seen) == 1  # only the router ran
+    assert turn.reply == "Pronto podré planificar."
     assert "You route messages" in _router_prompt(model)
     assert "user: ¿Qué hago hoy para cenar?" in model.seen[0][1].text
+    assert "meals assistant" in _router_prompt(model, 1)
+    assert model.bound[-1] == ["get_member_profiles", "set_member_profile"]
     assert homeops.graph.get_state(homeops._config(THREAD)).values["route"] == "meals"
+
+
+@pytest.mark.db
+def test_the_meals_agent_saves_a_profile(session: Session, hid: int) -> None:
+    model = ScriptedModel.replying(
+        '{"agent": "meals"}',
+        tools(call("set_member_profile", name="Ana", add_allergies=["frutos secos"])),
+        "Apuntado: Ana es alérgica a los frutos secos.",
+    )
+    homeops = _homeops(model, session)
+
+    turn = homeops.chat(THREAD, hid, "Ana es alérgica a los frutos secos")
+
+    assert turn.reply == "Apuntado: Ana es alérgica a los frutos secos."
+    ana = session.scalars(select(Member).where(Member.household_id == hid)).one()
+    assert (ana.name, ana.allergies) == ("Ana", ["frutos secos"])
 
 
 @pytest.mark.db
