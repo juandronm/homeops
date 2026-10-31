@@ -1,0 +1,108 @@
+# Mock supermarket catalogue for tests and demos. Prices are INVENTED (rough
+# Spain 2026 levels), not real store prices; they never change, so tests and
+# demos are reproducible. Each store's cheaper items differ on purpose, so
+# comparing stores and splitting a cart have something to find.
+#
+# price: euros per pack. unit_size + unit: what one pack holds (1 l, 500 g, 12 units).
+store,external_id,name,brand,price,unit_size,unit
+mercadona,m001,Leche entera,Hacendado,0.99,1,l
+mercadona,m002,Leche semidesnatada,Hacendado,0.95,1,l
+mercadona,m003,Huevos frescos L,Hacendado,2.85,12,unit
+mercadona,m004,Arroz redondo,Hacendado,1.35,1,kg
+mercadona,m005,Arroz basmati,Hacendado,2.40,1,kg
+mercadona,m006,Lentejas pardinas,Hacendado,2.30,1,kg
+mercadona,m007,Garbanzos cocidos,Hacendado,0.75,400,g
+mercadona,m008,Espaguetis,Hacendado,0.85,500,g
+mercadona,m009,Macarrones,Hacendado,0.85,500,g
+mercadona,m010,Tomate triturado,Hacendado,0.65,400,g
+mercadona,m011,Tomate pera,,2.20,1,kg
+mercadona,m012,Cebolla malla,,1.49,1,kg
+mercadona,m013,Ajo malla,,1.25,250,g
+mercadona,m014,Patatas,,3.29,3,kg
+mercadona,m015,Zanahoria,,0.99,1,kg
+mercadona,m016,Pimiento rojo,,2.99,1,kg
+mercadona,m017,Calabacín,,1.79,1,kg
+mercadona,m018,Pepino,,0.55,1,unit
+mercadona,m019,Lechuga romana,,0.89,1,unit
+mercadona,m020,Espinacas frescas,Hacendado,1.45,300,g
+mercadona,m021,Brócoli,,1.49,500,g
+mercadona,m022,Champiñones laminados,Hacendado,1.35,250,g
+mercadona,m023,Judías verdes,,1.95,500,g
+mercadona,m024,Manzana golden,,1.99,1,kg
+mercadona,m025,Plátano de Canarias,,2.25,1,kg
+mercadona,m026,Naranja de mesa,,2.79,2,kg
+mercadona,m027,Limón,,1.29,500,g
+mercadona,m028,Pechuga de pollo filetes,,6.95,1,kg
+mercadona,m029,Muslos de pollo,,3.50,1,kg
+mercadona,m030,Carne picada mixta,,3.30,500,g
+mercadona,m031,Lomo de cerdo,,6.49,1,kg
+mercadona,m032,Chorizo extra,Hacendado,1.95,225,g
+mercadona,m033,Jamón serrano lonchas,Hacendado,3.20,250,g
+mercadona,m034,Filetes de merluza congelada,Hacendado,3.95,400,g
+mercadona,m035,Lomos de salmón,,7.80,500,g
+mercadona,m036,Atún en aceite de oliva pack 3,Hacendado,3.10,240,g
+mercadona,m037,Queso fresco tipo Burgos,Hacendado,1.65,250,g
+mercadona,m038,Queso curado,Hacendado,3.45,250,g
+mercadona,m039,Yogur natural pack 4,Hacendado,0.95,4,unit
+mercadona,m040,Mantequilla,Hacendado,2.30,250,g
+mercadona,m041,Aceite de oliva virgen extra,Hacendado,8.95,1,l
+mercadona,m042,Aceite de girasol,Hacendado,1.85,1,l
+mercadona,m043,Vinagre de vino,Hacendado,0.75,1,l
+mercadona,m044,Azúcar,Hacendado,1.15,1,kg
+mercadona,m045,Harina de trigo,Hacendado,0.89,1,kg
+mercadona,m046,Pan de molde,Hacendado,1.25,460,g
+mercadona,m047,Barra de pan,,0.55,250,g
+mercadona,m048,Orégano,Hacendado,0.95,15,g
+mercadona,m049,Pimienta negra molida,Hacendado,1.10,40,g
+mercadona,m050,Miel de flores,Hacendado,3.80,500,g
+mercadona,m051,Pechuga de pavo lonchas,Hacendado,2.10,250,g
+dia,d001,Leche entera,Dia,0.95,1,l
+dia,d002,Leche semidesnatada,Dia,0.92,1,l
+dia,d003,Huevos frescos L,Dia,2.79,12,unit
+dia,d004,Arroz redondo,Dia,1.29,1,kg
+dia,d006,Lentejas pardinas,Dia,2.19,1,kg
+dia,d007,Garbanzos cocidos,Dia,0.69,400,g
+dia,d008,Espaguetis,Dia,0.79,500,g
+dia,d009,Macarrones,Dia,0.79,500,g
+dia,d010,Tomate triturado,Dia,0.59,400,g
+dia,d011,Tomate pera,,2.35,1,kg
+dia,d012,Cebolla malla,,1.39,1,kg
+dia,d013,Ajo malla,,1.19,250,g
+dia,d014,Patatas,,2.99,3,kg
+dia,d015,Zanahoria,,0.95,1,kg
+dia,d016,Pimiento rojo,,3.19,1,kg
+dia,d017,Calabacín,,1.89,1,kg
+dia,d018,Pepino,,0.49,1,unit
+dia,d019,Lechuga romana,,0.85,1,unit
+dia,d020,Espinacas frescas,Dia,1.39,300,g
+dia,d021,Brócoli,,1.59,500,g
+dia,d022,Champiñones laminados,Dia,1.29,250,g
+dia,d023,Judías verdes,,1.85,500,g
+dia,d024,Manzana golden,,1.89,1,kg
+dia,d025,Plátano de Canarias,,2.39,1,kg
+dia,d026,Naranja de mesa,,2.59,2,kg
+dia,d027,Limón,,1.19,500,g
+dia,d028,Pechuga de pollo filetes,,6.79,1,kg
+dia,d029,Muslos de pollo,,3.39,1,kg
+dia,d030,Carne picada mixta,,3.15,500,g
+dia,d031,Lomo de cerdo,,6.29,1,kg
+dia,d032,Chorizo extra,Dia,1.79,225,g
+dia,d033,Jamón serrano lonchas,Dia,2.99,250,g
+dia,d034,Filetes de merluza congelada,Dia,3.75,400,g
+dia,d036,Atún en aceite de oliva pack 3,Dia,2.95,240,g
+dia,d037,Queso fresco tipo Burgos,Dia,1.55,250,g
+dia,d038,Queso curado,Dia,3.25,250,g
+dia,d039,Yogur natural pack 4,Dia,0.89,4,unit
+dia,d040,Mantequilla,Dia,2.19,250,g
+dia,d041,Aceite de oliva virgen extra,Dia,8.75,1,l
+dia,d042,Aceite de girasol,Dia,1.79,1,l
+dia,d043,Vinagre de vino,Dia,0.69,1,l
+dia,d044,Azúcar,Dia,1.09,1,kg
+dia,d045,Harina de trigo,Dia,0.85,1,kg
+dia,d046,Pan de molde,Dia,1.15,460,g
+dia,d047,Barra de pan,,0.45,250,g
+dia,d048,Orégano,Dia,0.89,15,g
+dia,d049,Pimienta negra molida,Dia,0.99,40,g
+dia,d050,Miel de flores,Dia,3.65,500,g
+dia,d051,Pechuga de pavo lonchas,Dia,1.99,250,g
+dia,d052,Caldo de pollo,Dia,1.09,1,l
