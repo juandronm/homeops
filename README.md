@@ -161,7 +161,7 @@ OLLAMA_KV_CACHE_TYPE=q8_0      # compress the conversation cache
 OLLAMA_KEEP_ALIVE=30m          # keep qwen3:8b warm between messages
 ```
 
-**Why 2 loaded models:** Ollama counts bge-m3 as a loaded model even on the CPU. With `1`, every product search unloads `qwen3:8b`, and the next message waits ~4 s to reload it (measured: 4.9 s vs 0.9 s).
+**Why 2 loaded models:** Ollama counts bge-m3 as a loaded model even on the CPU. With `1`, every product search unloads `qwen3:8b`, and the next message waits ~4 s to reload it (measured: 4.6 s vs 0.23 s with `2`).
 
 **Serving:** [Ollama](https://ollama.com), running natively on Windows with CUDA. It exposes an **OpenAI-compatible API**, so the code uses one client (`langchain-openai` `ChatOpenAI(base_url=...)`). vLLM isn't used: it needs Linux/WSL2 and brings little benefit on 8 GB. Because the API is the same, it remains a drop-in option on a bigger Linux GPU later.
 
@@ -400,7 +400,7 @@ homeops/
 - [ ] Deterministic cart optimiser (cheapest single store vs. split, with a "max stores" setting)
 - [ ] Approval flow: `interrupt()` + Telegram inline buttons
 
-**Product matching benchmark (30 items, real Mercadona catalogue, `qwen3:8b`):** 93% precision@1 (28/30). Misses: «plátanos» → plantain (Plátano macho) over Plátano de Canarias, and «merluza» → no match although «Porciones de merluza» was offered. «Carne de canguro» correctly matches nothing. Median 8.5 s per item, measured with `OLLAMA_MAX_LOADED_MODELS=1`, so nearly all of it is bge-m3 and `qwen3:8b` swapping in and out.
+**Product matching benchmark (30 items, real Mercadona catalogue, `qwen3:8b`):** 93% precision@1 (28/30). Misses: «plátanos» → plantain (Plátano macho) over Plátano de Canarias, and «merluza» → no match although «Porciones de merluza» was offered. «Carne de canguro» correctly matches nothing. Median 0.94 s per item (max 2.3 s) with `OLLAMA_MAX_LOADED_MODELS=2`; it was 8.5 s with `1`, nearly all of it bge-m3 and `qwen3:8b` swapping in and out. With `2`, receipts still load the vision model 100% on the GPU (text → vision 8.0 s, back 5.8 s).
 
 **Exit:** a shopping list becomes a priced cart with substitutions and a savings figure, approved or edited in chat.
 
