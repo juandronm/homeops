@@ -26,3 +26,6 @@ evals/reports/
 .idea/
 .DS_Store
 Thumbs.db
+
+# LangGraph dev server state (runs, Studio chats)
+.langgraph_api/

@@ -57,15 +57,20 @@ def fetch_catalogue(client: httpx.Client, delay: float = 1.0) -> Iterator[tuple[
     """Every product with its category name, waiting `delay` seconds between requests."""
 
     def get(path: str) -> Any:
-        # The transport's retries only cover failed connections; retry busy/limited answers here
-        for attempt in range(3):
-            response = client.get(path)
-            if response.status_code != 429 and response.status_code < 500:
-                break
-            if attempt < 2:
-                time.sleep(delay * 5)
-        response.raise_for_status()
-        return response.json()
+        # Retries timeouts, dropped connections and busy answers (429, 5xx): 3 tries in all
+        for tries_left in (2, 1, 0):
+            try:
+                response = client.get(path)
+                response.raise_for_status()
+                return response.json()
+            except httpx.HTTPStatusError as error:
+                status = error.response.status_code
+                if not tries_left or (status != 429 and status < 500):
+                    raise
+            except httpx.TransportError:
+                if not tries_left:
+                    raise
+            time.sleep(delay * 5)
 
     sections = get("categories/")["results"]
     for category in (c for section in sections for c in section["categories"]):
@@ -132,9 +137,7 @@ class MercadonaProvider:
                 Product.unit_size.is_not(None),
                 PriceSnapshot.captured_at == last_sync,
             )
-            .order_by(
-                PriceSnapshot.product_id, PriceSnapshot.captured_at.desc(), PriceSnapshot.id.desc()
-            )
+            .order_by(PriceSnapshot.product_id, PriceSnapshot.id.desc())
             .ext(distinct_on(PriceSnapshot.product_id))
         )
         # shortcut: whole catalogue (~5k rows) in memory; becomes a pgvector query with embeddings
@@ -160,9 +163,8 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per category is enough
     headers = {"User-Agent": "HomeOps/0.1 (personal household assistant)"}
-    transport = httpx.HTTPTransport(retries=2)
     with (
-        httpx.Client(base_url=API_URL, headers=headers, transport=transport, timeout=30) as client,
+        httpx.Client(base_url=API_URL, headers=headers, timeout=30) as client,
         session_scope() as session,
     ):
         count = sync_catalogue(session, fetch_catalogue(client))
