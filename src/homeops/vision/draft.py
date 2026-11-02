@@ -18,8 +18,9 @@ ASK = "¿Lo añado a la despensa? Responde «sí», o corrige, p. ej. «quita el
 
 
 class DraftItem(BaseModel):
-    name: str
-    quantity: float = Field(gt=0)
+    # Same limits as the pantry's `NewItem`, so a draft that exists can always be saved
+    name: str = Field(min_length=1, max_length=200)
+    quantity: float = Field(gt=0, le=100_000)
     unit: Unit
     line_total: float | None = None
     doubtful: bool = False  # the receipt's numbers for this line disagree: ask the user
@@ -43,9 +44,13 @@ class ReceiptDraft(BaseModel):
                 skipped.append(line.name)
                 continue
             quantity, unit = pantry_quantity(line)
+            name = " ".join(line.name.split())[:200]
+            if not name or quantity > 100_000:  # misread: listed, so the user can add it by hand
+                skipped.append(name or line.text.strip() or "(línea sin nombre)")
+                continue
             items.append(
                 DraftItem(
-                    name=line.name,
+                    name=name,
                     quantity=quantity,
                     unit=unit,
                     line_total=line.line_total,

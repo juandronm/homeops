@@ -10,10 +10,11 @@ from sqlalchemy.orm import Session
 
 from homeops.agents.inventory import InventoryAgent
 from homeops.agents.meals import MealsAgent
-from homeops.db import Member
+from homeops.db import MealPlan, Member
 from homeops.graph import HomeOps
 from tests.agents.test_inventory_agent import _receipt, _stock, hid, reuse
 from tests.fake_llm import ScriptedModel, call, tools
+from tests.tools.test_meal_checks import meal, week
 
 __all__ = ["hid"]  # fixture
 
@@ -78,6 +79,26 @@ def test_the_meals_agent_saves_a_profile(session: Session, hid: int) -> None:
     assert turn.reply == "Apuntado: Ana es alérgica a los frutos secos."
     ana = session.scalars(select(Member).where(Member.household_id == hid)).one()
     assert (ana.name, ana.allergies) == ("Ana", ["frutos secos"])
+
+
+@pytest.mark.db
+def test_a_new_allergy_is_saved_before_the_plan_is_made(session: Session, hid: int) -> None:
+    fish = week(meal("Pasta con atún", "pasta", "atún"))
+    safe = week(meal("Arroz con pollo", "arroz", "pollo"))
+    model = ScriptedModel.replying(
+        '{"agent": "meals"}',
+        # The model asks for the plan first; the allergy must still count
+        tools(
+            call("plan_week"), call("set_member_profile", name="Lucas", add_allergies=["pescado"])
+        ),
+        fish.model_dump_json(),  # sent back: Lucas is allergic to fish
+        safe.model_dump_json(),
+    )
+
+    _homeops(model, session).chat(THREAD, hid, "Lucas no puede comer pescado, planifica la semana")
+
+    saved = session.scalars(select(MealPlan).where(MealPlan.household_id == hid)).one()
+    assert saved.days[0]["lunch"]["name"] == "Arroz con pollo"
 
 
 @pytest.mark.db

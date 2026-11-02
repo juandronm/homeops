@@ -152,22 +152,27 @@ class PlanWeekResult(BaseModel):
 # ------------------------------------------------------------------- checks
 
 
+def meal_problems(meal: PlannedMeal, members: list[MemberView]) -> list[str]:
+    """What in one dish someone is allergic to: "contains X, from Y (Ana is allergic)"."""
+    texts = [meal.name, *meal.ingredients]
+    problems = []
+    for member in members:
+        for allergy in member.allergies:
+            words = allergen_words(allergy)
+            culprit = next((t for t in texts for w in words if contains(t, w)), None)
+            if culprit is not None:
+                problems.append(f"contains {allergy}, from {culprit} ({member.name} is allergic)")
+    return problems
+
+
 def allergy_problems(plan: WeekPlan, members: list[MemberView]) -> list[str]:
     """Dishes that contain someone's allergy, as messages the model can act on."""
-    problems = []
-    for n, day in enumerate(plan.days, start=1):
-        for label, meal in (("lunch", day.lunch), ("dinner", day.dinner)):
-            texts = [meal.name, *meal.ingredients]
-            for member in members:
-                for allergy in member.allergies:
-                    words = allergen_words(allergy)
-                    culprit = next((t for t in texts for w in words if contains(t, w)), None)
-                    if culprit is not None:
-                        problems.append(
-                            f"day {n} {label} '{meal.name}' contains {allergy}, "
-                            f"from {culprit} ({member.name} is allergic)"
-                        )
-    return problems
+    return [
+        f"day {n} {label} '{meal.name}' {problem}"
+        for n, day in enumerate(plan.days, start=1)
+        for label, meal in (("lunch", day.lunch), ("dinner", day.dinner))
+        for problem in meal_problems(meal, members)
+    ]
 
 
 def repeated_dishes(plan: WeekPlan) -> list[str]:
@@ -372,13 +377,18 @@ def get_shopping_list(session: Session, household_id: int) -> dict[str, Any]:
 def get_meal_plan(
     session: Session, household_id: int, args: GetMealPlanArgs | None = None
 ) -> dict[str, Any]:
-    """The latest saved plan, or one day of it; days labelled "hoy", "mañana", ..."""
+    """The latest saved plan, or one day of it; days labelled "hoy", "mañana", ...
+
+    Checked again against today's allergies: one added after the plan was made
+    comes back as `allergy_warnings` instead of being served.
+    """
     plan = _latest(session, household_id)
     if plan is None:
         return {"status": "no_plan"}
     today = household_today(session, household_id)
+    members = get_member_profiles(session, household_id)
     wanted = args.day if args else None
-    days = []
+    days, warnings = [], []
     for d in plan.days:
         day = date.fromisoformat(d["date"])
         offset = (day - today).days
@@ -388,7 +398,16 @@ def get_meal_plan(
         weekday = WEEKDAYS[day.weekday()]
         # A weekday means its next date: "el lunes" on a Monday is today
         if wanted is None or wanted in (when, weekday):
-            days.append({"day": f"{when} ({weekday})" if when else weekday, **d})
+            label = f"{when} ({weekday})" if when else weekday
+            days.append({"day": label, **d})
+            for meal in ("lunch", "dinner"):
+                dish = PlannedMeal.model_validate(d[meal])
+                warnings += [
+                    f"{label} {meal} '{dish.name}' {p}" for p in meal_problems(dish, members)
+                ]
     if not days:
         return {"status": "not_in_plan", "plan_ends": plan.days[-1]["date"]}
-    return {"status": "found", "days": days}
+    found: dict[str, Any] = {"status": "found", "days": days}
+    if warnings:
+        found["allergy_warnings"] = warnings
+    return found

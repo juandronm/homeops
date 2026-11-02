@@ -13,6 +13,7 @@ from homeops.tools.meals import (
     get_shopping_list,
     plan_week,
 )
+from homeops.tools.members import SetMemberProfileArgs, set_member_profile
 from homeops.tools.pantry import AddItemsArgs, NewItem, add_items, household_today
 from tests.fake_llm import ScriptedModel
 from tests.tools.test_meal_checks import meal, week
@@ -122,6 +123,20 @@ def test_get_meal_plan(session: Session, hid: int) -> None:
     weekday = second["day"].split("(")[1].rstrip(")")
     by_name = get_meal_plan(session, hid, GetMealPlanArgs.model_validate({"day": weekday}))
     assert by_name["days"] == tomorrow["days"]
+
+
+def test_an_allergy_added_after_the_plan_is_flagged(session: Session, hid: int) -> None:
+    pesto = week(meal("Arroz con pollo", "arroz", "pollo"), meal("Pasta con atún", "pasta", "atún"))
+    plan_week(session, hid, PlanWeekArgs(), ScriptedModel.replying(_json(pesto)))
+    assert "allergy_warnings" not in get_meal_plan(session, hid)
+
+    set_member_profile(session, hid, SetMemberProfileArgs(name="Lucas", add_allergies=["pescado"]))
+
+    warnings = get_meal_plan(session, hid)["allergy_warnings"]
+    assert len(warnings) == 1
+    assert "dinner 'Pasta con atún' contains pescado" in warnings[0]
+    assert "Lucas is allergic" in warnings[0]
+    assert "allergy_warnings" not in get_meal_plan(session, hid, GetMealPlanArgs(day="mañana"))
 
 
 def test_shopping_list_follows_the_pantry(session: Session, hid: int) -> None:

@@ -83,26 +83,6 @@ def structured_call[T: BaseModel](
     raise StructuredOutputError(schema, attempts)
 
 
-async def astructured_call[T: BaseModel](
-    messages: str | Sequence[BaseMessage],
-    schema: type[T],
-    *,
-    model: BaseChatModel | None = None,
-    max_retries: int = 2,
-    config: RunnableConfig | None = None,
-) -> T:
-    """Async version of `structured_call`."""
-    llm = model or get_chat_model()
-    history = _as_messages(messages)
-    attempts: list[Attempt] = []
-    for _ in range(max_retries + 1):
-        reply = await llm.ainvoke(history, config=config, response_format=response_format(schema))
-        result = _check(reply, schema, history, attempts)
-        if result is not None:
-            return result
-    raise StructuredOutputError(schema, attempts)
-
-
 def _as_messages(messages: str | Sequence[BaseMessage]) -> list[BaseMessage]:
     return [HumanMessage(messages)] if isinstance(messages, str) else list(messages)
 

@@ -88,7 +88,7 @@ class ReceiptUpdateLineArgs(BaseModel):
     """Pending receipt: fix the name, quantity or unit of a line."""
 
     number: int = Field(ge=1, description="Line number in the receipt list")
-    name: str | None = Field(default=None, min_length=1)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
     quantity: float | None = Field(default=None, gt=0, le=100_000)
     unit: Unit | None = None
 
@@ -96,7 +96,7 @@ class ReceiptUpdateLineArgs(BaseModel):
 class ReceiptAddLineArgs(BaseModel):
     """Pending receipt: add a product the receipt reading missed."""
 
-    name: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=200)
     quantity: float = Field(gt=0, le=100_000)
     unit: Unit
 
@@ -292,8 +292,9 @@ def _needs_tool(reply: AIMessage, messages: list[AnyMessage]) -> bool:
 
 _PLACE = re.compile(r"\b(nevera|frigo|frigor[ií]fico|congela|armario|alacena)", re.I)
 _MONTHS = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre"
+# "3/11", "3-11"; not "3.11": "agua de 1.5 l" is a size, not a date
 _DATE = re.compile(
-    rf"\d{{1,2}}\s*[/.-]\s*\d{{1,2}}|\b({_MONTHS})\b|\bcaduc|\bconsumir antes|\bvence", re.I
+    rf"\d{{1,2}}\s*[/-]\s*\d{{1,2}}|\b({_MONTHS})\b|\bcaduc|\bconsumir antes|\bvence", re.I
 )
 _PAST_DAY = re.compile(r"\b(ayer|anteayer)\b", re.I)
 

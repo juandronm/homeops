@@ -528,7 +528,6 @@ Notes:
 ```dotenv
 LLM_BASE_URL=http://127.0.0.1:11434/v1   # Ollama OpenAI-compatible endpoint (127.0.0.1: localhost adds ~2 s per connection on Windows)
 LLM_MODEL=qwen3:8b
-ROUTER_MODEL=qwen3:8b                    # same model as agents on 8 GB GPUs
 LLM_CONTEXT_TOKENS=8192                  # keeps qwen3:8b inside 8 GB VRAM
 VISION_MODEL=qwen2.5vl:7b                # loaded on demand
 EMBED_MODEL=bge-m3
@@ -537,7 +536,6 @@ TELEGRAM_BOT_TOKEN=...                   # from @BotFather
 TELEGRAM_ALLOWED_USERS=123456789         # your Telegram id (@userinfobot); family members comma separated
 DATABASE_URL=postgresql+psycopg://homeops:homeops@127.0.0.1:5432/homeops   # 127.0.0.1 again: via localhost each connection waits for the IPv6 attempt to time out
 LANGFUSE_HOST=http://localhost:3000
-PRICE_PROVIDERS=mock,mercadona
 ```
 
 ---

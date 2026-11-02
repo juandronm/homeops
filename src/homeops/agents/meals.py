@@ -70,7 +70,8 @@ Use the tools, and never guess:
 - what to eat or cook today, tomorrow or on a given day, "¿qué hay en el menú?" -> get_meal_plan
   with that day ("¿qué ceno mañana?" -> day="mañana");
   if there is no plan, offer to make one. Always call it: never answer about the plan
-  from earlier messages.
+  from earlier messages. If it gives allergy_warnings, say which dish is not safe for whom
+  and offer a new plan; never present that dish as fine.
 - what to buy, the shopping list, "¿qué tengo que comprar?" -> get_shopping_list;
   list every item it gives, separated by commas
 If the user talks about themselves ("soy vegetariano") and you do not know their name, ask it.
@@ -127,7 +128,8 @@ class MealsAgent:
             results: list[AnyMessage] = []
             plan: str | None = None
             said = _last_user_text(state["messages"])
-            for c in last.tool_calls:
+            # Profile changes first: «Lucas es alérgico a X, planifica la semana» must plan with X
+            for c in sorted(last.tool_calls, key=lambda c: c["name"] == "plan_week"):
                 content, text = self._call(c["name"], ground(c["name"], c["args"], said), hid)
                 results.append(ToolMessage(content, tool_call_id=c["id"], name=c["name"]))
                 plan = text or plan

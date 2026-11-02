@@ -111,3 +111,16 @@ def test_correcting_a_doubtful_item_clears_the_flag() -> None:
 
     assert draft.items[4].doubtful is False
     assert "❓" not in draft.summary()
+
+
+def test_unsaveable_lines_are_listed_not_drafted() -> None:
+    parse = _parse()
+    parse.receipt.lines += [
+        ReceiptLine(text="1 XKQ", name="  ", line_total=0.99, is_food=True),
+        ReceiptLine(text="ARROZ", name="Arroz", count=200_000, line_total=1.0, is_food=True),
+    ]
+
+    draft = ReceiptDraft.from_parse(parse)
+
+    assert "1 XKQ" in draft.skipped and "Arroz" in draft.skipped
+    draft.to_add_items()  # every drafted line passes the pantry's checks

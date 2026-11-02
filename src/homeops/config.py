@@ -20,7 +20,6 @@ class Settings(BaseSettings):
     llm_base_url: str = "http://127.0.0.1:11434/v1"
     llm_api_key: SecretStr = SecretStr("ollama")  # Ollama ignores it, the client needs one
     llm_model: str = "qwen3:8b"
-    router_model: str = "qwen3:8b"
     llm_context_tokens: int = Field(default=8192, gt=0)
     llm_timeout_seconds: float = Field(default=300.0, gt=0)
     llm_max_retries: int = Field(default=2, ge=0)  # transport errors only
@@ -45,9 +44,6 @@ class Settings(BaseSettings):
     # Telegram user ids allowed to use the bot, comma separated: "123,456".
     # Everyone listed shares one household. Empty means nobody can use it.
     telegram_allowed_users: Annotated[list[int], NoDecode] = []
-
-    # Price data
-    price_providers: list[str] = ["mock"]
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
