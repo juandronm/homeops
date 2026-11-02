@@ -111,3 +111,34 @@ def test_fetch_gives_up_after_three_tries() -> None:
     with pytest.raises(httpx.HTTPStatusError):
         list(fetch_catalogue(client, delay=0))
     assert len(calls) == 3
+
+
+def test_fetch_retries_a_timeout() -> None:
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if len(calls) == 1:
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(200, json={"results": []})
+
+    client = httpx.Client(
+        base_url="https://tienda.mercadona.es/api/", transport=httpx.MockTransport(handler)
+    )
+    assert list(fetch_catalogue(client, delay=0)) == []
+    assert len(calls) == 2
+
+
+def test_fetch_does_not_retry_a_missing_page() -> None:
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(404)
+
+    client = httpx.Client(
+        base_url="https://tienda.mercadona.es/api/", transport=httpx.MockTransport(handler)
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        list(fetch_catalogue(client, delay=0))
+    assert len(calls) == 1
