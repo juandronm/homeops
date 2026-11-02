@@ -52,6 +52,18 @@ def test_no_total_uses_the_lines_and_a_future_date_means_today(session: Session,
     assert expenses(session, hid) == [(Decimal("7.30"), "Mercadona", today)]
 
 
+def test_the_same_receipt_twice_is_one_expense(session: Session, hid: int) -> None:
+    receipt = draft(23.45, 23.40, date(2026, 10, 19))
+    save_receipt(session, hid, receipt, None)
+    save_receipt(session, hid, receipt, None)  # resent photo, or another family member
+    save_receipt(session, hid, draft(9.10, 9.10, date(2026, 10, 19)), None)  # another shop
+
+    assert [amount for amount, _, _ in expenses(session, hid)] == [
+        Decimal("23.45"),
+        Decimal("9.10"),
+    ]
+
+
 def test_nothing_readable_logs_nothing(session: Session, hid: int) -> None:
     save_receipt(session, hid, draft(None, 0, None), None)
 

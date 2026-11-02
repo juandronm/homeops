@@ -34,6 +34,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.runtime import Runtime
 from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from homeops.db.models import Expense, Unit
@@ -82,16 +83,26 @@ def save_receipt(
     # What was paid: the printed total, else the sum of every line read (non-food too).
     # Corrections to the draft change the pantry, not what the till charged.
     amount = Decimal(str(draft.total if draft.total is not None else draft.lines_sum))
-    if amount > 0:
-        today = household_today(session, household_id)
-        session.add(
-            Expense(
-                household_id=household_id,
-                amount=amount.quantize(Decimal("0.01")),
-                store=draft.store[:100] if draft.store else None,
-                spent_on=min(draft.purchase_date or today, today),  # a misread future date
-            )
+    if amount <= 0:
+        return added
+    today = household_today(session, household_id)
+    expense = Expense(
+        household_id=household_id,
+        amount=amount.quantize(Decimal("0.01")),
+        store=draft.store[:100] if draft.store else None,
+        spent_on=min(draft.purchase_date or today, today),  # a misread future date
+    )
+    # The same receipt sent twice (a resent photo, two family members) is one purchase
+    seen = session.scalar(
+        select(Expense.id).where(
+            Expense.household_id == household_id,
+            Expense.amount == expense.amount,
+            Expense.spent_on == expense.spent_on,
+            Expense.store.is_not_distinct_from(expense.store),
         )
+    )
+    if seen is None:
+        session.add(expense)
         session.flush()
     return added
 
