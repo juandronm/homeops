@@ -10,11 +10,11 @@ import logging
 import time
 from collections.abc import Iterable, Iterator
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, cast
 
 import httpx
+from sqlalchemy import func, select
 from sqlalchemy import insert as sa_insert
-from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.orm import Session
 
@@ -57,7 +57,13 @@ def fetch_catalogue(client: httpx.Client, delay: float = 1.0) -> Iterator[tuple[
     """Every product with its category name, waiting `delay` seconds between requests."""
 
     def get(path: str) -> Any:
-        response = client.get(path)
+        # The transport's retries only cover failed connections; retry busy/limited answers here
+        for attempt in range(3):
+            response = client.get(path)
+            if response.status_code != 429 and response.status_code < 500:
+                break
+            if attempt < 2:
+                time.sleep(delay * 5)
         response.raise_for_status()
         return response.json()
 
@@ -109,10 +115,23 @@ class MercadonaProvider:
     store = STORE
 
     def __init__(self, session: Session) -> None:
+        # A sync is one transaction, so its snapshots share one `captured_at`; products
+        # missing from the newest sync are no longer sold and are left out
+        last_sync = (
+            select(func.max(PriceSnapshot.captured_at))
+            .join(Product)
+            .where(Product.store == STORE)
+            .scalar_subquery()
+        )
         latest = (
             select(Product, PriceSnapshot.price)
             .join(PriceSnapshot, PriceSnapshot.product_id == Product.id)
-            .where(Product.store == STORE)
+            .where(
+                Product.store == STORE,
+                Product.external_id.is_not(None),
+                Product.unit_size.is_not(None),
+                PriceSnapshot.captured_at == last_sync,
+            )
             .order_by(
                 PriceSnapshot.product_id, PriceSnapshot.captured_at.desc(), PriceSnapshot.id.desc()
             )
@@ -121,10 +140,15 @@ class MercadonaProvider:
         # shortcut: whole catalogue (~5k rows) in memory; becomes a pgvector query with embeddings
         self.products = [
             StoreProduct(
-                STORE, row.external_id or "", row.name, row.brand, price, row.unit_size, row.unit
+                STORE,
+                str(row.external_id),
+                row.name,
+                row.brand,
+                price,
+                cast(Decimal, row.unit_size),  # not NULL: filtered in the query
+                row.unit,
             )
             for row, price in session.execute(latest)
-            if row.unit_size is not None
         ]
 
     def search(self, query: str, limit: int = 5) -> list[StoreProduct]:
