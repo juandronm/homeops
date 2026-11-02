@@ -27,6 +27,8 @@ def test_state_has_the_history_then_the_message() -> None:
     assert [type(m) for m in state["messages"]] == [HumanMessage, AIMessage, HumanMessage]
     assert state["messages"][-1].text == "la entera"
     assert state.get("route") == "inventory"
+    assert "cart" not in state
+    assert state_for({"message": "quita el 3", "cart": True}).get("cart")
 
 
 def test_summary_rates_per_group() -> None:

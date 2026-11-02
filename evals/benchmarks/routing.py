@@ -4,7 +4,8 @@
 
 Each case in `evals/datasets/routing.jsonl` is a message, optionally with
 the conversation before it and the agent that answered last (`previous`),
-so short follow-ups («la entera», «¿y mañana?») are tested too. Only the
+so short follow-ups («la entera», «¿y mañana?») are tested too. `"cart": true`
+means a shopping cart is waiting for approval. Only the
 supervisor's route is checked; no agent runs and no database is needed.
 """
 
@@ -53,7 +54,10 @@ def state_for(case: dict[str, Any]) -> HouseholdState:
     for role, text in case.get("history", []):
         messages.append(HumanMessage(text) if role == "user" else AIMessage(text))
     messages.append(HumanMessage(case["message"]))
-    return {"messages": messages, "route": case.get("previous")}
+    state: HouseholdState = {"messages": messages, "route": case.get("previous")}
+    if case.get("cart"):
+        state["cart"] = {"key": "benchmark"}  # the router only checks that one is waiting
+    return state
 
 
 def _no_db() -> AbstractContextManager[Session]:
