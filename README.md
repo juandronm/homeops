@@ -408,7 +408,7 @@ homeops/
   - [ ] One pack per item for now: the meal plan's shopping list has names, no amounts
 - [x] Approval flow in Telegram (`src/homeops/tools/shopping.py`, meals agent, bot)
   - [x] «prepara la compra» → `price_shopping_list`: the plan's shopping list, priced on real Mercadona, sent as code writes it with ✅ Aprobar / ❌ Cancelar
-  - [x] The cart waits in the chat's saved conversation like a pending receipt (same pattern instead of `interrupt()`: tested, survives a restart); while it waits, every message goes to the meals agent
+  - [x] The cart waits in the chat's saved conversation like a pending receipt (same pattern instead of `interrupt()`: tested, survives a restart). Unlike a receipt it does not take over the chat: the router is told a cart is waiting, so «quita el 3» goes to meals but «me he comido 2 yogures» still reaches the pantry
   - [x] Corrections in chat («quita el ajo», «quita el 3») with `cart_*` tools offered only while a cart is pending; a bare «sí» / «no» answers at once, without the model
   - [x] Approving saves it in `carts` (for the Phase 4 budget). Nothing is ever bought or ordered
   - [x] Live (real `qwen3:8b` + Mercadona): priced in ~6 s, a line removed in ~1 s, approved in 0.5 s

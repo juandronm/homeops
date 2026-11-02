@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 import pytest
+from langchain_core.messages import SystemMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,7 +14,7 @@ from homeops.db import Cart, MealPlan
 from homeops.graph import HomeOps
 from homeops.providers import MockPriceProvider
 from homeops.tools.pantry import household_today
-from tests.agents.test_inventory_agent import hid, reuse
+from tests.agents.test_inventory_agent import _stock, hid, reuse
 from tests.fake_llm import ScriptedModel, call, tools
 
 __all__ = ["hid"]  # fixture
@@ -54,8 +55,9 @@ def test_price_correct_and_approve_a_cart(session: Session, hid: int) -> None:
         '{"agent": "meals"}',
         # Each mock search finds one product named like the item: no model pick needed
         tools(call("price_shopping_list")),
-        # A cart is pending: no routing call, straight to meals
+        '{"agent": "meals"}',  # the router is told a cart is waiting
         tools(call("cart_remove_line", number=1)),
+        '{"agent": "meals"}',
         tools(call("cart_confirm")),
     )
     homeops = _homeops(model, session)
@@ -70,6 +72,8 @@ def test_price_correct_and_approve_a_cart(session: Session, hid: int) -> None:
     assert fixed.cart_after is not None and fixed.cart_after.version == 1
     assert [line.name for line in fixed.cart_after.lines] == ["Leche entera"]
     assert "cart_remove_line" in model.bound[-1]  # cart tools offered while it waits
+    router = model.seen[2][0]
+    assert isinstance(router, SystemMessage) and "shopping cart is waiting" in router.text
 
     approved = homeops.chat(THREAD, hid, "vale, apruébala")
     assert approved.reply.startswith("✅ Compra aprobada: 0,95 €")
@@ -103,3 +107,47 @@ def test_without_stores_the_price_tool_is_not_offered(session: Session, hid: int
     homeops.chat(THREAD, hid, "prepara la compra")
 
     assert "price_shopping_list" not in model.bound[0]
+
+
+def test_pantry_messages_still_reach_inventory_while_a_cart_waits(
+    session: Session, hid: int
+) -> None:
+    _plan(session, hid)
+    model = ScriptedModel.replying(
+        '{"agent": "meals"}',
+        tools(call("price_shopping_list")),
+        '{"agent": "inventory"}',  # not forced to meals: the meals agent has no pantry tools
+        tools(call("consume_item", name="yogur", quantity=2, unit="unit")),
+        "Quedan 2 yogures.",
+    )
+    homeops = _homeops(model, session)
+    homeops.chat(THREAD, hid, "prepara la compra")
+
+    turn = homeops.chat(THREAD, hid, "me he comido 2 yogures")
+
+    assert turn.reply == "Quedan 2 yogures." and _stock(session, hid)["Yogur natural"] == 2
+    assert homeops.pending_cart(THREAD) is not None  # the cart still waits
+
+
+def test_a_failing_tool_after_approving_does_not_save_the_cart_twice(
+    session: Session, hid: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: object, **kwargs: object) -> None:
+        raise ConnectionError("Ollama went away")
+
+    _plan(session, hid)
+    monkeypatch.setattr("homeops.agents.meals.plan_week", broken)
+    model = ScriptedModel.replying(
+        '{"agent": "meals"}',
+        tools(call("price_shopping_list")),
+        '{"agent": "meals"}',
+        tools(call("cart_confirm"), call("plan_week")),
+    )
+    homeops = _homeops(model, session)
+    homeops.chat(THREAD, hid, "prepara la compra")
+
+    turn = homeops.chat(THREAD, hid, "apruébala y planifica la semana")
+
+    assert turn.reply.startswith("✅ Compra aprobada")
+    assert homeops.pending_cart(THREAD) is None  # a later «sí» cannot save it again
+    assert len(session.scalars(select(Cart)).all()) == 1

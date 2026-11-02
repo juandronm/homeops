@@ -228,6 +228,7 @@ class MealsAgent:
             return _json({"error": "invalid arguments", "problems": problems}), None, cart
         logger.info("tool %s(%s)", name, raw_args)
         text: str | None = None
+        unchanged = cart
         try:
             with self.sessions() as session:
                 match args:
@@ -266,7 +267,13 @@ class MealsAgent:
                         raise AssertionError(f"no handler for {name}")
         except StructuredOutputError:
             logger.exception("plan_week: no valid plan from the model")
-            return _json({"error": "the plan could not be made, try again"}), None, cart
+            return _json({"error": "the plan could not be made, try again"}), None, unchanged
         except IndexError as exc:  # a cart line number that does not exist
-            return _json({"error": str(exc)}), None, cart
+            return _json({"error": str(exc)}), None, unchanged
+        except Exception:
+            # This tool's transaction rolled back. Failing the whole turn instead would lose
+            # what earlier tools in the reply committed (an approved cart would stay pending)
+            logger.exception("tool %s failed", name)
+            failed = f"{name} failed and changed nothing; tell the user to try again"
+            return _json({"error": failed}), None, unchanged
         return _json(result), text, cart

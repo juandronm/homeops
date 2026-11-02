@@ -52,8 +52,14 @@ Pick the agent that should answer the user's LAST message:
   list for a plan and what it costs ("prepara la compra", "¿cuánto cuesta la lista?").
   Asking what to cook or eat is meals, even when it is "with what I have at home".
 A short follow-up ("la entera", "sí", "2 kg", "¿y mañana?") goes to the agent that
-answered just before: {previous}.
+answered just before: {previous}.{cart}
 Reply with JSON only."""
+# Not a forced route like a pending receipt: the meals agent has no pantry tools, so
+# «me he comido 2 yogures» must still reach inventory while a cart waits
+CART_WAITING = (
+    "\nA shopping cart is waiting for approval: approving, cancelling or changing it "
+    '("sí", "quita el 3", "quita el ajo") goes to meals.'
+)
 
 
 def _transcript(messages: list[AnyMessage], limit: int) -> str:
@@ -92,11 +98,11 @@ class HomeOps:
     def route(self, state: HouseholdState) -> Agent:
         if state.get("receipt"):
             return "inventory"  # corrections and «sí» / «no» to the pending receipt
-        if state.get("cart"):
-            return "meals"  # the same for a pending cart
         previous = state.get("route") or FALLBACK
         prompt = [
-            SystemMessage(ROUTER.format(previous=previous)),
+            SystemMessage(
+                ROUTER.format(previous=previous, cart=CART_WAITING if state.get("cart") else "")
+            ),
             HumanMessage(_transcript(state["messages"], self.history)),
         ]
         try:

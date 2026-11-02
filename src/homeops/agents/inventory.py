@@ -210,10 +210,11 @@ class Context:
     household_id: int
 
 
-def _changed(before: PendingReceipt | PendingCart | None, after: object | None) -> bool:
+def _changed(
+    before: PendingReceipt | PendingCart | None, after: PendingReceipt | PendingCart | None
+) -> bool:
     if before is None or after is None:
         return before is not after
-    assert isinstance(after, PendingReceipt | PendingCart)
     return (before.key, before.version) != (after.key, after.version)
 
 
