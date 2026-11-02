@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 
 from homeops.db.models import Unit
 from homeops.providers.mercadona import fetch_catalogue, parse_product
@@ -86,3 +87,27 @@ def test_fetch_walks_every_category() -> None:
     assert seen == ["/api/categories/", "/api/categories/72/", "/api/categories/73/"]
     assert len(items) == 2 * 5  # 5 good products per category response, the odd one skipped
     assert items[0][1] == "Leche semidesnatada"
+
+
+def test_fetch_retries_a_busy_server() -> None:
+    answers = iter([httpx.Response(503), httpx.Response(200, json={"results": []})])
+    client = httpx.Client(
+        base_url="https://tienda.mercadona.es/api/",
+        transport=httpx.MockTransport(lambda request: next(answers)),
+    )
+    assert list(fetch_catalogue(client, delay=0)) == []
+
+
+def test_fetch_gives_up_after_three_tries() -> None:
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(429)
+
+    client = httpx.Client(
+        base_url="https://tienda.mercadona.es/api/", transport=httpx.MockTransport(handler)
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        list(fetch_catalogue(client, delay=0))
+    assert len(calls) == 3
