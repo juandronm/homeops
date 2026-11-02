@@ -1,0 +1,30 @@
+{"id": "basic-01", "item": "huevos", "want": ["huevos"], "avoid": ["codorniz", "cocidos", "spaghetti", "bizcocho"]}
+{"id": "basic-02", "item": "leche semidesnatada", "want": ["leche", "semidesnatada"], "avoid": ["lactosa"]}
+{"id": "basic-03", "item": "leche entera", "want": ["leche", "entera"], "avoid": ["lactosa", "polvo"]}
+{"id": "basic-04", "item": "pechuga de pollo", "want": ["pechuga", "pollo"], "avoid": ["burger", "empanada", "fiambre"]}
+{"id": "basic-05", "item": "tomate triturado", "want": ["tomate", "triturado"], "avoid": []}
+{"id": "basic-06", "item": "aceite de oliva", "want": ["aceite", "oliva"], "avoid": ["pan", "mantecado", "atun", "sardina"]}
+{"id": "basic-07", "item": "cebolla", "want": ["cebolla"], "avoid": ["morcilla", "frita", "crujiente"]}
+{"id": "basic-08", "item": "ajo", "want": ["ajo"], "avoid": ["negro", "perejil"]}
+{"id": "basic-09", "item": "yogur natural", "want": ["yogur", "natural"], "avoid": ["cabra", "liquido"]}
+{"id": "basic-10", "item": "pan de molde", "want": ["pan", "molde"], "avoid": ["gluten"]}
+{"id": "basic-11", "item": "patatas", "want": ["patata"], "avoid": ["frita", "chips", "tortilla"]}
+{"id": "basic-12", "item": "zanahorias", "want": ["zanahoria"], "avoid": ["rallada", "tarta"]}
+{"id": "basic-13", "item": "arroz", "want": ["arroz"], "avoid": ["leche", "tortita", "integral", "basmati", "precocido", "noodles", "vasito", "tres delicias"]}
+{"id": "basic-14", "item": "lentejas", "want": ["lenteja"], "avoid": ["guiso", "chorizo", "ensalada", "jardinera", "estofadas", "verduras"]}
+{"id": "basic-15", "item": "garbanzos", "want": ["garbanzo"], "avoid": ["hummus", "guiso", "cocido"]}
+{"id": "basic-16", "item": "calabacín", "want": ["calabacin"], "avoid": ["crema", "pure", "espagueti"]}
+{"id": "basic-17", "item": "pimiento rojo", "want": ["pimiento", "rojo"], "avoid": ["asado", "piquillo"]}
+{"id": "basic-18", "item": "lechuga", "want": ["lechuga"], "avoid": ["ensalada"]}
+{"id": "basic-19", "item": "plátanos", "want": ["platano"], "avoid": ["macho", "chips", "batido"]}
+{"id": "basic-20", "item": "manzanas", "want": ["manzana"], "avoid": ["zumo", "compota", "tarta"]}
+{"id": "name-01", "item": "espaguetis", "want": ["spaghetti"], "avoid": ["gluten", "carbonara", "bolonesa"]}
+{"id": "name-02", "item": "macarrones", "want": ["macarron"], "avoid": ["gluten", "queso", "bolonesa"]}
+{"id": "name-03", "item": "atún en lata", "want": ["atun"], "avoid": ["fresco", "ensalada", "empanada", "pate"]}
+{"id": "name-04", "item": "queso rallado", "want": ["queso", "rallado"], "avoid": []}
+{"id": "name-05", "item": "nata para cocinar", "want": ["nata"], "avoid": ["montar", "spray"]}
+{"id": "fresh-01", "item": "merluza", "want": ["merluza"], "avoid": ["croqueta", "empanada", "rebozada", "fingers", "figurita", "papilla", "langostino"]}
+{"id": "fresh-02", "item": "salmón", "want": ["salmon"], "avoid": ["ahumado", "pate", "sushi", "croqueta"]}
+{"id": "fresh-03", "item": "jamón serrano", "want": ["jamon", "serrano"], "avoid": ["croqueta", "pizza"]}
+{"id": "fresh-04", "item": "pechuga de pavo", "want": ["pavo"], "avoid": ["burger", "salchicha"]}
+{"id": "none-01", "item": "carne de canguro", "want": [], "avoid": [], "none": true}

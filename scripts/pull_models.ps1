@@ -50,7 +50,7 @@ Write-Host "Using $(ollama --version)"
 
 # --- 2. Recommended OLLAMA_* settings (README, 'Models' section) ---
 $recommended = [ordered]@{
-    OLLAMA_MAX_LOADED_MODELS = "1"
+    OLLAMA_MAX_LOADED_MODELS = "2"  # qwen3:8b on the GPU + bge-m3 on the CPU
     OLLAMA_NUM_PARALLEL      = "1"
     OLLAMA_FLASH_ATTENTION   = "1"
     OLLAMA_KV_CACHE_TYPE     = "q8_0"

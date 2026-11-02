@@ -143,8 +143,7 @@ async def pantry(update: Update, context: Context) -> None:
         with sessions() as session:
             return msg.format_pantry(list_pantry(session, hid, ListPantryArgs()))
 
-    assert update.effective_message is not None
-    await update.effective_message.reply_text(await asyncio.to_thread(read))
+    await _reply_long(update, await asyncio.to_thread(read))
 
 
 @members_only
@@ -161,8 +160,14 @@ async def expiring(update: Update, context: Context) -> None:
             items = get_expiring(session, hid, GetExpiringArgs(days=days))
             return msg.format_expiring(items, days)
 
+    await _reply_long(update, await asyncio.to_thread(read))
+
+
+async def _reply_long(update: Update, text: str) -> None:
+    """A big pantry runs past Telegram's 4096-character limit: send it in pieces."""
     assert update.effective_message is not None
-    await update.effective_message.reply_text(await asyncio.to_thread(read))
+    for piece in msg.split_message(text):
+        await update.effective_message.reply_text(piece)
 
 
 # ------------------------------------------------------------------ receipts
@@ -349,9 +354,11 @@ def build_app(token: str, deps: Deps) -> Application[Any, Any, Any, Any, Any, An
     app.add_handler(CommandHandler(["ayuda", "help"], help_command))
     app.add_handler(CommandHandler("despensa", pantry))
     app.add_handler(CommandHandler("caduca", expiring))
-    app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, receipt_photo))
+    # New messages only: an edited one would run again («2 yogures» added twice)
+    new = filters.UpdateType.MESSAGE
+    app.add_handler(MessageHandler(new & (filters.PHOTO | filters.Document.IMAGE), receipt_photo))
     app.add_handler(CallbackQueryHandler(receipt_button, pattern=r"^(add|cancel):"))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_reply))
+    app.add_handler(MessageHandler(new & filters.TEXT & ~filters.COMMAND, text_reply))
     app.add_error_handler(_on_error)
     return app
 
