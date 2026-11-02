@@ -22,6 +22,7 @@ from langchain_core.language_models import BaseChatModel
 from homeops.providers.base import PriceProvider, StoreProduct
 from homeops.providers.matching import best_match, describe
 from homeops.tools.matching import contains
+from homeops.units import convert
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +41,7 @@ Offers = dict[str, dict[str, Offer]]  # store -> item -> the product it would se
 
 @dataclass(frozen=True, slots=True)
 class Cart:
-    lines: tuple[Offer, ...]  # each item from the cheapest of `stores` that sells it
+    lines: tuple[Offer, ...]  # each item from the `stores` one with the lowest €/kg, €/l or €/unit
     missing: tuple[str, ...]  # items none of `stores` sells
     stores: tuple[str, ...]  # the stores the lines come from
 
@@ -65,7 +66,8 @@ def _cart(items: Sequence[str], offers: Offers, stores: Sequence[str]) -> Cart:
     for item in items:
         here = [offers[store][item] for store in stores if item in offers[store]]
         if here:
-            lines.append(min(here, key=lambda offer: offer.product.price))
+            # Per kg / l / unit, not per pack: a 1 l bottle is not cheaper oil than a 5 l jug
+            lines.append(min(here, key=lambda o: (o.product.unit_price, o.product.price)))
         else:
             missing.append(item)
     used = tuple(s for s in stores if any(line.product.store == s for line in lines))
@@ -75,8 +77,10 @@ def _cart(items: Sequence[str], offers: Offers, stores: Sequence[str]) -> Cart:
 def optimise(items: Sequence[str], offers: Offers, *, max_stores: int = 2) -> tuple[Cart, Cart]:
     """(the best cart from at most `max_stores` stores, the best single-store cart).
 
-    Best = fewest missing items, then the lowest total, then the fewest stores.
-    Every combination is tried: a household compares a handful of stores at most.
+    Best = fewest missing items, then the lowest sum of €/kg, €/l and €/unit (the
+    same amount of each item everywhere, so smaller packs don't look cheaper), then
+    the lowest total, then the fewest stores. Every combination is tried: a
+    household compares a handful of stores at most.
     """
     if not offers:
         nothing = Cart((), tuple(items), ())
@@ -88,14 +92,34 @@ def optimise(items: Sequence[str], offers: Offers, *, max_stores: int = 2) -> tu
             for n in range(1, size + 1)
             for stores in combinations(sorted(offers), n)
         )
-        return min(carts, key=lambda c: (len(c.missing), c.total, len(c.stores)))
+        return min(carts, key=lambda c: (len(c.missing), _unit_cost(c), c.total, len(c.stores)))
 
     return best(max(max_stores, 1)), best(1)
 
 
+def _unit_cost(cart: Cart) -> Decimal:
+    return sum((line.product.unit_price for line in cart.lines), Decimal(0))
+
+
+def _amount(product: StoreProduct) -> Decimal:
+    """What one pack holds in its price unit: 5000 ml -> 5 (l)."""
+    return convert(product.unit_size, product.unit, product.price_unit)
+
+
 def savings(cart: Cart, single: Cart) -> Decimal | None:
-    """What splitting saves over one store; None when they don't buy the same items."""
-    return single.total - cart.total if cart.missing == single.missing else None
+    """What the cart's packs would cost more at the best single store; None when they
+    don't buy the same items. Same amounts on both sides, so a smaller pack is no saving."""
+    if cart.missing != single.missing:
+        return None
+    alone = {line.item: line.product for line in single.lines}
+    there = Decimal(0)
+    for line in cart.lines:
+        mine, theirs = line.product, alone[line.item]
+        if mine.price_unit == theirs.price_unit:
+            there += theirs.price / _amount(theirs) * _amount(mine)
+        else:  # €/kg against €/unit: nothing fair to scale, compare the packs
+            there += theirs.price
+    return (there - cart.total).quantize(Decimal("0.01"))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -124,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     if cart.missing:
         print(f"Not found: {', '.join(cart.missing)}")
     if (saved := savings(cart, single)) and saved > 0:
-        print(f"Saves {saved} € over {', '.join(single.stores)} alone ({single.total} €)")
+        print(f"Saves {saved} € over the same amounts at {', '.join(single.stores)} alone")
     return 0
 
 

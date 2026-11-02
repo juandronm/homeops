@@ -402,7 +402,8 @@ homeops/
   - [ ] Category swaps when a store has nothing that fits (today the item is listed as not found)
 - [x] Deterministic cart optimiser (`src/homeops/optimisation/cart.py`)
   - [x] `find_offers`: the model picks one product per item and store; `optimise` is plain arithmetic over those offers
-  - [x] Tries every combination of up to `max_stores` stores: fewest missing items, then the lowest total, then the fewest stores; savings = best single store − best cart, when both buy the same items
+  - [x] Tries every combination of up to `max_stores` stores: fewest missing items, then the lowest €/kg·l·unit (so a smaller pack never looks cheaper), then the lowest total, then the fewest stores
+  - [x] Savings = what the cart's packs would cost at the best single store, at that store's own €/kg·l·unit (same amounts on both sides), when both buy the same items
   - [x] Try it: `uv run python -m homeops.optimisation.cart lentejas cebolla "tomate triturado"` (real Mercadona) or `... --mock` (the invented two-store catalogue, to see a split)
   - [ ] One pack per item for now: the meal plan's shopping list has names, no amounts
 - [ ] Approval flow: `interrupt()` + Telegram inline buttons

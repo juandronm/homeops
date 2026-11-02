@@ -70,6 +70,35 @@ def test_a_store_that_lacks_an_item_loses_to_one_that_has_it() -> None:
     assert savings(cart, partial) is None  # different items: no fair comparison
 
 
+def test_a_smaller_pack_is_not_cheaper_oil() -> None:
+    jug = StoreProduct("a", "1", "Aceite de oliva", None, Decimal("16.75"), Decimal(5000), Unit.ML)
+    bottle = StoreProduct(
+        "b", "2", "Aceite de oliva", None, Decimal("3.80"), Decimal(1000), Unit.ML
+    )
+    rice_a = StoreProduct("a", "3", "Arroz", None, Decimal("1.50"), Decimal(1000), Unit.G)
+    rice_b = StoreProduct("b", "4", "Arroz", None, Decimal("1.20"), Decimal(1000), Unit.G)
+    offers = shelves(
+        Offer("aceite", jug),
+        Offer("aceite", bottle),
+        Offer("arroz", rice_a),
+        Offer("arroz", rice_b),
+    )
+
+    cart, single = optimise(["aceite", "arroz"], offers)
+
+    # 3,35 €/l beats 3,80 €/l; the rice is cheaper at b
+    assert [(line.item, line.product.store) for line in cart.lines] == [
+        ("aceite", "a"),
+        ("arroz", "b"),
+    ]
+    assert single.stores == ("a",)
+    assert savings(cart, single) == Decimal("0.30")  # only the rice: no fake 12,95 € on oil
+
+    # Bought at b alone, the same 5 l would cost 19 €: saving counted on equal amounts
+    only_b = shelves(Offer("aceite", jug), Offer("aceite", bottle))
+    assert savings(*optimise(["aceite"], only_b)) == 0
+
+
 def test_no_stores_means_everything_is_missing() -> None:
     cart, single = optimise(ITEMS, {})
     assert cart == single and cart.missing == ("leche", "arroz") and cart.total == 0
