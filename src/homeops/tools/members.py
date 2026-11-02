@@ -12,7 +12,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from homeops.db.models import Member
-from homeops.tools.matching import matches, normalise, same_name
+from homeops.tools.allergens import same_allergy
+from homeops.tools.matching import contains, matches, normalise, same_name
 
 # ----------------------------------------------------------------- arguments
 
@@ -119,7 +120,16 @@ def set_member_profile(
     """Update the member the name points to; an unknown name adds a new member (e.g. a child)."""
     found = [m for m in _members(session, household_id) if matches(args.name, m.name)]
     exact = [m for m in found if same_name(args.name, m.name)]
-    if len(exact) == 1:
+    # «Ana» is exactly Ana, but also inside «Ana 2»: guessing is fine for adding an allergy,
+    # never for removing one the other Ana also has, in any words (she could be a child)
+    wider = [
+        m
+        for m in found
+        if m not in exact
+        and contains(m.name, args.name)
+        and any(same_allergy(a, r) for a in m.allergies or [] for r in args.remove_allergies)
+    ]
+    if len(exact) == 1 and not wider:
         found = exact
     if len(found) > 1:
         return SetProfileResult(status="ambiguous", candidates=[m.name for m in found])

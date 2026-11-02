@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from homeops.bot.households import household_for
 from homeops.db import Household, Member
+from homeops.tools.members import SetMemberProfileArgs, set_member_profile
 
 pytestmark = pytest.mark.db
 
@@ -24,29 +25,25 @@ def test_first_user_creates_the_household_and_others_join_it(session: Session) -
     assert sorted((m.name, m.telegram_user_id) for m in members) == [("Ana", 111), ("Luis", 222)]
 
 
-def test_a_member_added_in_chat_is_linked_when_they_join(session: Session) -> None:
+def test_joining_never_takes_over_a_member_added_in_chat(session: Session) -> None:
     hid = household_for(session, user_id=111, chat_id=111, name="Luis")
-    session.add(Member(household_id=hid, name="Ana", allergies=["frutos secos"]))
-    session.add(Member(household_id=hid, name="Lucas"))  # a child without Telegram
+    session.add(Member(household_id=hid, name="Ana", allergies=["frutos secos"]))  # the daughter
     session.flush()
 
-    assert household_for(session, user_id=222, chat_id=222, name="Ana López") == hid
+    household_for(session, user_id=222, chat_id=222, name="Ana")  # her mother joins
 
     members = session.scalars(select(Member).where(Member.household_id == hid)).all()
-    assert sorted((m.name, m.telegram_user_id) for m in members) == [
-        ("Ana", 222),  # the same row: her allergy stays with her
-        ("Lucas", None),
-        ("Luis", 111),
+    assert sorted((m.name, m.telegram_user_id or 0, m.allergies) for m in members) == [
+        ("Ana", 0, ["frutos secos"]),  # the daughter keeps her own row and allergy
+        ("Ana 2", 222, []),  # a name chat can tell apart
+        ("Luis", 111, []),
     ]
-
-
-def test_two_possible_members_means_a_new_one(session: Session) -> None:
-    hid = household_for(session, user_id=111, chat_id=111, name="Luis")
-    # Mother and daughter, both Ana: guessing could put one's allergies on the other
-    session.add_all([Member(household_id=hid, name="Ana"), Member(household_id=hid, name="Ana")])
-    session.flush()
-
-    household_for(session, user_id=222, chat_id=222, name="Ana López")
-
-    linked = session.scalars(select(Member).where(Member.telegram_user_id == 222)).one()
-    assert linked.name == "Ana López"
+    # Each one can be updated by name: no «¿cuál de las dos Ana?» dead end
+    mother = set_member_profile(
+        session, hid, SetMemberProfileArgs(name="Ana 2", add_allergies=["marisco"])
+    )
+    daughter = set_member_profile(
+        session, hid, SetMemberProfileArgs(name="Ana", add_dislikes=["brócoli"])
+    )
+    assert mother.member is not None and mother.member.allergies == ["marisco"]
+    assert daughter.member is not None and daughter.member.allergies == ["frutos secos"]

@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from homeops.db.models import MealPlan
 from homeops.llm.structured import structured_call
+from homeops.tools.allergens import allergen_words
 from homeops.tools.matching import contains, matches, normalise, same_name
 from homeops.tools.members import MemberView, get_member_profiles
 from homeops.tools.pantry import ListPantryArgs, household_today, list_pantry
@@ -31,65 +32,6 @@ EXPIRING_DAYS = 7  # items expiring within this many days should be used first
 # Never worth a line on the shopping list
 STAPLES = ("agua", "sal")
 WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
-
-# ----------------------------------------------------------------- allergens
-# (names people use for the allergy, foods that contain it). Matched word by
-# word, plurals and accents ignored. An allergy not listed here is matched by
-# its own words only.
-
-ALLERGENS: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
-    (
-        ("gluten", "celiaco", "celiaca", "celiaquia", "trigo"),
-        ("trigo", "harina", "pan", "pasta", "espagueti", "macarron", "fideo", "cuscus",
-         "cebada", "centeno", "avena", "seitan", "bizcocho", "galleta", "pizza", "lasana",
-         "rebozado", "empanado", "empanada", "tostada", "croissant", "cerveza", "bulgur",
-         "semola", "magdalena", "bechamel", "canelon", "croqueta", "picatoste", "crep"),
-    ),
-    (
-        ("leche", "lactosa", "lacteos", "lacteo", "proteina de la leche"),
-        ("leche", "queso", "yogur", "nata", "mantequilla", "requeson", "bechamel", "kefir",
-         "helado", "mozzarella", "parmesano", "cuajada", "natillas", "flan", "batido"),
-    ),
-    (
-        ("huevo",),
-        ("huevo", "tortilla", "mayonesa", "merengue", "alioli", "revuelto", "flan",
-         "natillas", "rebozado", "carbonara", "croqueta"),
-    ),
-    (
-        ("frutos secos", "fruto seco", "nueces", "nuez", "almendra", "avellana"),
-        ("nuez", "nueces", "almendra", "avellana", "anacardo", "pistacho", "pinon",
-         "macadamia", "pecana", "pesto", "turron", "mazapan", "pralin", "frutos secos"),
-    ),
-    (("cacahuete", "mani"), ("cacahuete", "mani")),
-    (
-        ("marisco", "crustaceo", "molusco"),
-        ("marisco", "gamba", "langostino", "cigala", "cangrejo", "bogavante", "langosta",
-         "mejillon", "almeja", "berberecho", "calamar", "sepia", "pulpo", "chipiron", "navaja",
-         "vieira", "ostra", "surimi", "carabinero"),
-    ),
-    (
-        ("pescado",),
-        ("pescado", "merluza", "bacalao", "salmon", "atun", "sardina", "boqueron", "anchoa",
-         "dorada", "lubina", "rape", "caballa", "trucha", "emperador", "bonito", "rodaballo",
-         "lenguado", "pescadilla", "gallo", "surimi"),
-    ),
-    (("soja",), ("soja", "tofu", "edamame", "tempeh", "miso")),
-    (("sesamo",), ("sesamo", "tahini", "hummus")),
-    (("apio",), ("apio",)),
-    (("mostaza",), ("mostaza",)),
-    (("altramuz",), ("altramuz",)),
-    (("sulfito",), ("vino", "vinagre")),
-]  # fmt: skip
-
-
-def allergen_words(allergy: str) -> list[str]:
-    """Words that, in a dish, mean it contains `allergy`."""
-    words = [allergy]
-    for names, foods in ALLERGENS:
-        if any(matches(allergy, n) for n in names):
-            words += foods
-    return words
-
 
 # ------------------------------------------------------------ model schemas
 
