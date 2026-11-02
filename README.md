@@ -540,7 +540,7 @@ LLM_BASE_URL=http://127.0.0.1:11434/v1   # Ollama OpenAI-compatible endpoint (12
 LLM_MODEL=qwen3:8b
 LLM_CONTEXT_TOKENS=8192                  # keeps qwen3:8b inside 8 GB VRAM
 VISION_MODEL=qwen2.5vl:7b                # loaded on demand
-EMBED_MODEL=bge-m3
+EMBED_MODEL=bge-m3                       # after changing it: UPDATE products SET embedding = NULL, then re-run the sync
 EMBED_DEVICE=cpu
 TELEGRAM_BOT_TOKEN=...                   # from @BotFather
 TELEGRAM_ALLOWED_USERS=123456789         # your Telegram id (@userinfobot); family members comma separated

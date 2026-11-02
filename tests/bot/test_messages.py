@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from homeops.bot.messages import expiry_note, format_expiring, format_pantry
+from homeops.bot.messages import expiry_note, format_expiring, format_pantry, split_message
 from homeops.db.models import Location, Unit
 from homeops.tools.pantry import PantryItemView
 
@@ -68,3 +68,15 @@ def test_format_expiring_shows_where_each_item_is() -> None:
         "⏰ Caduca en los próximos 3 días:",
         "• Pollo — 500 ud · ❄️ Congelador · caduca hoy",
     ]
+
+
+def test_long_text_is_split_at_line_breaks_under_the_limit() -> None:
+    rows = [f"• Leche semidesnatada Hacendado {n} — 6 l · caduca en 12 días 🥛" for n in range(150)]
+    text = "\n".join(["🥫 Despensa", *rows])
+
+    pieces = split_message(text)
+
+    assert len(pieces) > 1
+    assert all(len(p.encode("utf-16-le")) // 2 <= 4096 for p in pieces)
+    assert "\n".join(pieces) == text  # nothing lost, nothing reordered
+    assert split_message("corto") == ["corto"]

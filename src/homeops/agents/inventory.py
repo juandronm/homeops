@@ -484,6 +484,12 @@ class InventoryAgent:
                     result, pending = self._run(name, whole, session, hid, pending)
         except IndexError as exc:  # a receipt line number that does not exist
             return _json({"error": str(exc)}), pending
+        except Exception:
+            # This tool's transaction rolled back. Failing the whole turn instead would lose
+            # what earlier tools in the reply committed (a saved receipt would stay pending)
+            logger.exception("tool %s failed", name)
+            failed = f"{name} failed and changed nothing; tell the user to try again"
+            return _json({"error": failed}), pending
         logger.info("tool %s(%s)", name, raw_args)
         if isinstance(result, ConsumeResult) and result.status == "unit_mismatch":
             hint = "Call again without quantity if all of it was used, or with a quantity in "

@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from homeops.db.models import Household, Member
+from homeops.tools.matching import same_name
 
 DEFAULT_NAME = "Casa"
 
@@ -26,6 +27,15 @@ def household_for(session: Session, *, user_id: int, chat_id: int, name: str) ->
         household = Household(name=DEFAULT_NAME, telegram_chat_id=chat_id)
         session.add(household)
         session.flush()
-    session.add(Member(household_id=household.id, name=name[:100], telegram_user_id=user_id))
+    # «Ana es alérgica a…» may have added her already, without Telegram: link that member
+    first_name = name.split()[0] if name.split() else name
+    unlinked = session.scalars(
+        select(Member).where(Member.household_id == household.id, Member.telegram_user_id.is_(None))
+    ).all()
+    same = [m for m in unlinked if same_name(m.name, name) or same_name(m.name, first_name)]
+    if len(same) == 1:
+        same[0].telegram_user_id = user_id
+    else:
+        session.add(Member(household_id=household.id, name=name[:100], telegram_user_id=user_id))
     session.flush()
     return household.id

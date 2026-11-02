@@ -174,6 +174,30 @@ def test_receipt_corrections_then_confirm(session: Session, hid: int) -> None:
     assert "Cerveza lata" not in _stock(session, hid)
 
 
+def test_a_failing_tool_does_not_undo_a_saved_receipt(
+    session: Session, hid: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("database went away")
+
+    monkeypatch.setattr("homeops.agents.inventory.consume_item", broken)
+    model = ScriptedModel.replying(
+        tools(call("receipt_confirm"), call("consume_item", name="yogur")),
+        "Guardado; el yogur no lo he podido apuntar.",
+    )
+    agent = _agent(session, model)
+    agent.set_pending("t", _receipt())
+
+    turn = agent.chat("t", hid, "guárdalo y me he comido un yogur")
+
+    assert turn.reply.startswith("Guardado")
+    assert agent.pending("t") is None  # a second «sí» cannot save it again
+    assert _stock(session, hid)["Leche entera"] == 6
+    saved, failed = _tool_results(agent, "t")
+    assert saved["status"] == "saved"
+    assert "consume_item failed" in str(failed["error"])
+
+
 def test_receipt_line_that_does_not_exist(session: Session, hid: int) -> None:
     model = ScriptedModel.replying(tools(call("receipt_remove_line", number=9)), "No hay línea 9.")
     agent = _agent(session, model)

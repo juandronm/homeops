@@ -92,5 +92,21 @@ def format_expiring(items: list[PantryItemView], days: int) -> str:
     )
 
 
+TELEGRAM_LIMIT = 4096  # per message, counted in UTF-16 units (an emoji is 2)
+
+
+def split_message(text: str, limit: int = TELEGRAM_LIMIT) -> list[str]:
+    """`text` in pieces Telegram accepts, cut at line breaks (rows are short)."""
+    pieces, current = [], ""
+    for line in text.split("\n"):
+        candidate = f"{current}\n{line}" if current else line
+        if current and len(candidate.encode("utf-16-le")) // 2 > limit:
+            pieces.append(current)
+            current = line
+        else:
+            current = candidate
+    return [*pieces, current]
+
+
 def format_added(result: AddItemsResult) -> str:
     return "\n".join(["✅ Añadido:", *(_row(i, place=True) for i in result.items)])
