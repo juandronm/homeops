@@ -420,7 +420,10 @@ homeops/
 
 ### Phase 4 — Finance & Budget Auditor (week 8)
 
-- [ ] Expenses + budgets tables; log receipts and approved carts automatically
+- [x] Expenses + budgets tables (`src/homeops/db/models.py`, migration `0005`)
+  - [x] Receipts are what was spent: confirming one (✅, «sí» or the agent) logs its printed total, or the sum of its lines, with store and date (`save_receipt`)
+  - [x] Approved carts count as planned, not spent: they stay in `carts`, so a cart that is then bought and scanned is never counted twice
+  - [x] `budgets`: a limit per month, for the whole month (one only) or per category
 - [ ] Categorisation (rules first, LLM fallback)
 - [ ] Budget status + month-end forecast
 - [ ] Guardrail edge in the graph: every cart goes through Finance before approval

@@ -16,6 +16,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Any, NotRequired, TypedDict
 
 from langchain_core.language_models import BaseChatModel
@@ -35,7 +36,7 @@ from langgraph.runtime import Runtime
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
-from homeops.db.models import Unit
+from homeops.db.models import Expense, Unit
 from homeops.tools.expiry import Classifier
 from homeops.tools.matching import matches
 from homeops.tools.pantry import (
@@ -76,7 +77,23 @@ class PendingReceipt(BaseModel):
 def save_receipt(
     session: Session, household_id: int, draft: ReceiptDraft, classify: Classifier | None
 ) -> AddItemsResult:
-    return add_items(session, household_id, draft.to_add_items(), classify=classify)
+    """Put the receipt's food in the pantry and log what it cost as an expense."""
+    added = add_items(session, household_id, draft.to_add_items(), classify=classify)
+    # What was paid: the printed total, else the sum of every line read (non-food too).
+    # Corrections to the draft change the pantry, not what the till charged.
+    amount = Decimal(str(draft.total if draft.total is not None else draft.lines_sum))
+    if amount > 0:
+        today = household_today(session, household_id)
+        session.add(
+            Expense(
+                household_id=household_id,
+                amount=amount.quantize(Decimal("0.01")),
+                store=draft.store[:100] if draft.store else None,
+                spent_on=min(draft.purchase_date or today, today),  # a misread future date
+            )
+        )
+        session.flush()
+    return added
 
 
 class ReceiptRemoveLineArgs(BaseModel):
