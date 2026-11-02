@@ -17,6 +17,8 @@ TABLES = {
     "meal_plans",
     "price_snapshots",
     "carts",
+    "expenses",
+    "budgets",
 }
 
 

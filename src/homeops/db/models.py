@@ -189,3 +189,42 @@ class Cart(TimestampMixin, Base):
     lines: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     total: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # euros
     savings: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))  # vs the best single store
+
+
+class Expense(TimestampMixin, Base):
+    """Money really spent: one row per confirmed receipt.
+
+    Approved carts are not here: they are only planned until a receipt shows the
+    shopping happened (see `carts`), so the same purchase is never counted twice.
+    """
+
+    __tablename__ = "expenses"
+    __table_args__ = (CheckConstraint("amount > 0", name="amount_positive"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    household_id: Mapped[int] = mapped_column(
+        ForeignKey("households.id", ondelete="CASCADE"), index=True
+    )
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # euros
+    store: Mapped[str | None] = mapped_column(String(100))
+    spent_on: Mapped[date]
+    category: Mapped[str | None] = mapped_column(String(50))  # filled by categorisation
+
+
+class Budget(TimestampMixin, Base):
+    """A spending limit for one month: the whole month, or one category of it."""
+
+    __tablename__ = "budgets"
+    __table_args__ = (
+        # NULLS NOT DISTINCT: only one whole-month budget (category NULL) per month
+        UniqueConstraint("household_id", "month", "category", postgresql_nulls_not_distinct=True),
+        CheckConstraint("amount > 0", name="amount_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    household_id: Mapped[int] = mapped_column(
+        ForeignKey("households.id", ondelete="CASCADE"), index=True
+    )
+    month: Mapped[date]  # its first day
+    category: Mapped[str | None] = mapped_column(String(50))  # None: the whole month
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # euros
