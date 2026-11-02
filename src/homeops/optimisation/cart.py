@@ -61,13 +61,18 @@ def find_offers(
     return offers
 
 
-def _cart(items: Sequence[str], offers: Offers, stores: Sequence[str]) -> Cart:
+def _cost(offer: Offer, by_unit: bool) -> Decimal:
+    return offer.product.unit_price if by_unit else offer.product.price
+
+
+def _cart(
+    items: Sequence[str], offers: Offers, stores: Sequence[str], by_unit: dict[str, bool]
+) -> Cart:
     lines, missing = [], []
     for item in items:
         here = [offers[store][item] for store in stores if item in offers[store]]
         if here:
-            # Per kg / l / unit, not per pack: a 1 l bottle is not cheaper oil than a 5 l jug
-            lines.append(min(here, key=lambda o: (o.product.unit_price, o.product.price)))
+            lines.append(min(here, key=lambda o: (_cost(o, by_unit[item]), o.product.price)))
         else:
             missing.append(item)
     used = tuple(s for s in stores if any(line.product.store == s for line in lines))
@@ -77,28 +82,40 @@ def _cart(items: Sequence[str], offers: Offers, stores: Sequence[str]) -> Cart:
 def optimise(items: Sequence[str], offers: Offers, *, max_stores: int = 2) -> tuple[Cart, Cart]:
     """(the best cart from at most `max_stores` stores, the best single-store cart).
 
-    Best = fewest missing items, then the lowest sum of €/kg, €/l and €/unit (the
-    same amount of each item everywhere, so smaller packs don't look cheaper), then
-    the lowest total, then the fewest stores. Every combination is tried: a
-    household compares a handful of stores at most.
+    Best = fewest missing items, then the lowest cost, then the lowest total, then
+    the fewest stores. An item's cost is its €/kg, €/l or €/unit, so a smaller pack
+    never looks cheaper (a 1 l bottle is not cheaper oil than a 5 l jug). When
+    stores price it in different units (lettuce per kg here, per piece there),
+    those can't be compared, so its cost is the pack price, as in `savings`.
+    Every combination is tried: a household compares a handful of stores at most.
     """
     if not offers:
         nothing = Cart((), tuple(items), ())
         return nothing, nothing
+    # Decided once per item over every store, so choosing and ranking agree
+    by_unit = {
+        item: len({shelf[item].product.price_unit for shelf in offers.values() if item in shelf})
+        <= 1
+        for item in items
+    }
 
     def best(size: int) -> Cart:
         carts = (
-            _cart(items, offers, stores)
+            _cart(items, offers, stores, by_unit)
             for n in range(1, size + 1)
             for stores in combinations(sorted(offers), n)
         )
-        return min(carts, key=lambda c: (len(c.missing), _unit_cost(c), c.total, len(c.stores)))
+        return min(
+            carts,
+            key=lambda c: (
+                len(c.missing),
+                sum((_cost(line, by_unit[line.item]) for line in c.lines), Decimal(0)),
+                c.total,
+                len(c.stores),
+            ),
+        )
 
     return best(max(max_stores, 1)), best(1)
-
-
-def _unit_cost(cart: Cart) -> Decimal:
-    return sum((line.product.unit_price for line in cart.lines), Decimal(0))
 
 
 def _amount(product: StoreProduct) -> Decimal:

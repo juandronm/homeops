@@ -99,6 +99,21 @@ def test_a_smaller_pack_is_not_cheaper_oil() -> None:
     assert savings(*optimise(["aceite"], only_b)) == 0
 
 
+def test_per_kg_and_per_piece_compare_by_the_pack() -> None:
+    bag = StoreProduct(
+        "a", "1", "Lechuga", None, Decimal("0.90"), Decimal(500), Unit.G
+    )  # 1,80 €/kg
+    piece = StoreProduct("b", "2", "Lechuga", None, Decimal("1.20"), Decimal(1), Unit.UNIT)
+    offers = shelves(Offer("lechuga", bag), Offer("lechuga", piece))
+
+    cart, single = optimise(["lechuga"], offers)
+
+    # «1,20 €/unit < 1,80 €/kg» compares different things: the cheaper pack wins instead,
+    # the same rule `savings` uses, so the choice and the saving agree
+    assert cart.lines[0].product is bag and single.stores == ("a",)
+    assert savings(cart, single) == 0
+
+
 def test_no_stores_means_everything_is_missing() -> None:
     cart, single = optimise(ITEMS, {})
     assert cart == single and cart.missing == ("leche", "arroz") and cart.total == 0
