@@ -122,7 +122,7 @@ flowchart TD
   - `MockPriceProvider`: deterministic fixtures for tests and demos
   - `MercadonaProvider`: Mercadona's public, unofficial web-shop JSON API (`tienda.mercadona.es/api`), cached and rate-limited
   - Later: Carrefour, Dia, Lidl, Alcampo adapters (scraping, respecting ToS / robots.txt)
-- **Product matching:** a shopping-list item ("leche semidesnatada 1L") is embedded with bge-m3 and searched in pgvector against store catalogues. The top-k candidates are then picked by a small LLM using unit price and the user's brand preferences.
+- **Product matching:** a shopping-list item ("leche semidesnatada") gets 8 candidates from the store catalogue: names containing its words first (the ones that start with it, then the plainest), then the closest in meaning by bge-m3 in pgvector, because bge-m3 alone is weak on one-word items («arroz» finds chorizo). `qwen3:8b` then picks one by its number (schema-constrained, so it can't invent a product or price), preferring the everyday, raw version and the cheapest per kg/l/unit, or none.
 
 ---
 
@@ -154,12 +154,14 @@ HomeOps is developed and tuned on a **Windows 11 laptop with an NVIDIA GeForce R
 Recommended Ollama settings (set as Windows environment variables):
 
 ```dotenv
-OLLAMA_MAX_LOADED_MODELS=1     # never try to fit two big models in 8 GB
+OLLAMA_MAX_LOADED_MODELS=2     # qwen3:8b on the GPU + bge-m3 on the CPU (no VRAM)
 OLLAMA_NUM_PARALLEL=1          # one request at a time, saves VRAM
 OLLAMA_FLASH_ATTENTION=1       # smaller memory use for long contexts
 OLLAMA_KV_CACHE_TYPE=q8_0      # compress the conversation cache
 OLLAMA_KEEP_ALIVE=30m          # keep qwen3:8b warm between messages
 ```
+
+**Why 2 loaded models:** Ollama counts bge-m3 as a loaded model even on the CPU. With `1`, every product search unloads `qwen3:8b`, and the next message waits ~4 s to reload it (measured: 4.9 s vs 0.9 s).
 
 **Serving:** [Ollama](https://ollama.com), running natively on Windows with CUDA. It exposes an **OpenAI-compatible API**, so the code uses one client (`langchain-openai` `ChatOpenAI(base_url=...)`). vLLM isn't used: it needs Linux/WSL2 and brings little benefit on 8 GB. Because the API is the same, it remains a drop-in option on a bigger Linux GPU later.
 
@@ -388,10 +390,17 @@ homeops/
   - [x] Postgres is the cache: `search()` reads the last sync, never the network; same matching and €/kg·l·unit order as the mock
   - [x] Store data is untrusted: products with an unknown size format or no price are skipped; sizes kept in g / ml so 0.4 g of saffron stays exact
   - [ ] Daily sync job (Phase 5 scheduler); promos and price history not used yet
-- [ ] Product catalogue embeddings (bge-m3) in pgvector + matching pipeline
+- [x] Product catalogue embeddings (bge-m3) in pgvector + matching pipeline
+  - [x] `src/homeops/llm/embeddings.py`: Ollama's native `/api/embed` with `num_gpu: 0`, so bge-m3 never takes VRAM from `qwen3:8b`
+  - [x] The Mercadona sync embeds new and renamed product names after saving prices (4,342 names in ~3 min on CPU); a renamed product loses its vector, so it is embedded again
+  - [x] `MercadonaProvider.search`: names containing the item's words first, then the closest in meaning (pgvector cosine)
+  - [x] `best_match` (`src/homeops/providers/matching.py`): `qwen3:8b` picks one of 8 candidates by number, or none
+  - [x] Benchmark: `uv run python -m evals.benchmarks.product_matching` (30 shopping-list items, precision@1)
 - [ ] Substitution logic (brand / size / category)
 - [ ] Deterministic cart optimiser (cheapest single store vs. split, with a "max stores" setting)
 - [ ] Approval flow: `interrupt()` + Telegram inline buttons
+
+**Product matching benchmark (30 items, real Mercadona catalogue, `qwen3:8b`):** 93% precision@1 (28/30). Misses: «plátanos» → plantain (Plátano macho) over Plátano de Canarias, and «merluza» → no match although «Porciones de merluza» was offered. «Carne de canguro» correctly matches nothing. Median 8.5 s per item, measured with `OLLAMA_MAX_LOADED_MODELS=1`, so nearly all of it is bge-m3 and `qwen3:8b` swapping in and out.
 
 **Exit:** a shopping list becomes a priced cart with substitutions and a savings figure, approved or edited in chat.
 
@@ -444,7 +453,7 @@ homeops/
 | --- | --- |
 | **No official supermarket APIs** | Adapter pattern; mock provider by default; caching and polite rate limits; respect ToS / robots.txt; the system stays useful with mock or manual prices |
 | **Small open models are weaker at tool use** | Narrow agents with few tools, constrained JSON decoding, Pydantic validation + retry, deterministic code for all maths, evals that catch regressions |
-| **8 GB VRAM limit** | One text model (`qwen3:8b`) for all agents; vision model loaded on demand; embeddings on CPU; 8k context cap; `OLLAMA_MAX_LOADED_MODELS=1`; every model configurable via `.env` |
+| **8 GB VRAM limit** | One text model (`qwen3:8b`) for all agents; vision model loaded on demand; embeddings on CPU; 8k context cap; `OLLAMA_MAX_LOADED_MODELS=2` (text model + CPU embeddings); every model configurable via `.env` |
 | **Latency of local models** | Keep `qwen3:8b` warm; batch receipt parsing; cache product matches and price lookups; long jobs run in the background with Telegram progress messages |
 | **Laptop not always on** | Scheduled jobs catch up on missed runs at startup; later option: move to a small always-on PC / home server |
 | **Spending money autonomously** | Never. Every cart / budget change needs explicit human approval via `interrupt()` |
@@ -494,6 +503,7 @@ uv run pytest                                       # `llm` tests need Ollama, `
 uv run python -m evals.benchmarks.tool_calling      # tool-calling benchmark (>= 90% to pass)
 uv run python -m evals.benchmarks.inventory_agent   # inventory agent on 36 chat messages (>= 90% to pass)
 uv run python -m evals.benchmarks.routing           # supervisor routing on 40 messages (>= 95% to pass)
+uv run python -m evals.benchmarks.product_matching  # list item -> Mercadona product, 30 items (>= 90%; needs a synced catalogue)
 uv run python -m evals.benchmarks.model_swap        # text <-> vision swap time
 
 # 6a. Create the database tables

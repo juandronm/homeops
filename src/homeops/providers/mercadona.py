@@ -1,8 +1,10 @@
 """Mercadona prices from its public, unofficial web-shop API, kept in Postgres.
 
 `uv run python -m homeops.providers.mercadona` walks the catalogue (~150
-categories, one request per second) and stores products and today's prices.
-`MercadonaProvider` then searches the stored catalogue, with no network calls.
+categories, one request per second), stores products and today's prices, then
+embeds the names of new or renamed products with bge-m3 (~3 min the first time).
+`MercadonaProvider` then searches the stored catalogue by meaning (pgvector),
+never the web shop.
 """
 
 import itertools
@@ -13,15 +15,16 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, cast
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import case, func, null, select, update
 from sqlalchemy import insert as sa_insert
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.orm import Session
 
 from homeops.db.models import PriceSnapshot, Product, Unit
 from homeops.db.session import session_scope
+from homeops.llm.embeddings import Embedder, embed
 from homeops.providers.base import StoreProduct
-from homeops.tools.matching import matches
+from homeops.tools.matching import contains, word_count
 
 log = logging.getLogger(__name__)
 
@@ -104,8 +107,14 @@ def sync_catalogue(session: Session, items: Iterable[tuple[StoreProduct, str]]) 
         upsert = stmt.on_conflict_do_update(
             constraint="uq_products_store_external_id",
             set_={
-                col: stmt.excluded[col]
-                for col in ("name", "brand", "category", "unit", "unit_size")
+                **{
+                    col: stmt.excluded[col]
+                    for col in ("name", "brand", "category", "unit", "unit_size")
+                },
+                # A renamed product is embedded again (see `embed_missing`)
+                "embedding": case(
+                    (Product.name != stmt.excluded.name, null()), else_=Product.embedding
+                ),
             },
         ).returning(Product.external_id, Product.id)
         ids: dict[str | None, int] = dict(session.execute(upsert).all())
@@ -114,12 +123,41 @@ def sync_catalogue(session: Session, items: Iterable[tuple[StoreProduct, str]]) 
     return len(unique)
 
 
+def embed_missing(session: Session, embed: Embedder = embed, *, batch: int = 64) -> int:
+    """Embeds up to `batch` product names that have no vector yet. Returns how many."""
+    rows = session.execute(
+        select(Product.id, Product.name)
+        .where(Product.store == STORE, Product.embedding.is_(None))
+        .order_by(Product.id)
+        .limit(batch)
+    ).all()
+    if rows:
+        vectors = embed([name for _, name in rows])
+        session.execute(
+            update(Product),
+            [{"id": pid, "embedding": v} for (pid, _), v in zip(rows, vectors, strict=True)],
+        )
+    return len(rows)
+
+
 class MercadonaProvider:
     """Searches the catalogue last synced into Postgres, at its latest prices."""
 
     store = STORE
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, embed: Embedder = embed) -> None:
+        self.session = session
+        self.embed = embed
+
+    def search(self, query: str, limit: int = 5) -> list[StoreProduct]:
+        """The `limit` best candidates for `query`, cheapest per kg/l/unit first.
+
+        Names with all of the query's words come first: those starting with its
+        first word, then the shortest (plainest). bge-m3 alone ranks "Chorizo"
+        above "Arroz redondo" for "arroz". The closest in meaning fill the rest
+        and break ties.
+        """
+        vector = self.embed([query])[0]
         # A sync is one transaction, so its snapshots share one `captured_at`; products
         # missing from the newest sync are no longer sold and are left out
         last_sync = (
@@ -129,19 +167,37 @@ class MercadonaProvider:
             .scalar_subquery()
         )
         latest = (
-            select(Product, PriceSnapshot.price)
-            .join(PriceSnapshot, PriceSnapshot.product_id == Product.id)
-            .where(
-                Product.store == STORE,
-                Product.external_id.is_not(None),
-                Product.unit_size.is_not(None),
-                PriceSnapshot.captured_at == last_sync,
-            )
+            select(PriceSnapshot.product_id, PriceSnapshot.price)
+            .join(Product)
+            .where(Product.store == STORE, PriceSnapshot.captured_at == last_sync)
             .order_by(PriceSnapshot.product_id, PriceSnapshot.id.desc())
             .ext(distinct_on(PriceSnapshot.product_id))
+            .subquery()
         )
-        # shortcut: whole catalogue (~5k rows) in memory; becomes a pgvector query with embeddings
-        self.products = [
+        ranked = self.session.execute(
+            select(Product.id, Product.name)
+            .join(latest, latest.c.product_id == Product.id)
+            .where(
+                Product.embedding.is_not(None),
+                Product.external_id.is_not(None),
+                Product.unit_size.is_not(None),
+            )
+            .order_by(Product.embedding.cosine_distance(vector))
+        ).all()  # the whole store (~5k short rows), closest in meaning first
+        first = query.split()[0] if query.split() else ""
+        named = sorted(
+            (r for r in ranked if contains(r.name, query)),
+            # "Arroz redondo Hacendado" before "Tortitas de arroz": the product word leads
+            key=lambda r: (not contains(r.name.split()[0], first), word_count(r.name)),
+        )
+        chosen = [r.id for r in named[:limit]]
+        chosen += [r.id for r in ranked if r.id not in chosen][: limit - len(chosen)]
+        picked = (
+            select(Product, latest.c.price)
+            .join(latest, latest.c.product_id == Product.id)
+            .where(Product.id.in_(chosen))
+        )
+        found = [
             StoreProduct(
                 STORE,
                 str(row.external_id),
@@ -151,12 +207,9 @@ class MercadonaProvider:
                 cast(Decimal, row.unit_size),  # not NULL: filtered in the query
                 row.unit,
             )
-            for row, price in session.execute(latest)
+            for row, price in self.session.execute(picked)
         ]
-
-    def search(self, query: str, limit: int = 5) -> list[StoreProduct]:
-        found = [p for p in self.products if matches(query, p.name)]
-        return sorted(found, key=lambda p: (p.unit_price, p.name))[:limit]
+        return sorted(found, key=lambda p: (p.unit_price, p.name))
 
 
 def main() -> None:
@@ -169,6 +222,16 @@ def main() -> None:
     ):
         count = sync_catalogue(session, fetch_catalogue(client))
     print(f"Mercadona: {count} products synced")
+    # Prices are saved first; one transaction per batch, so a stop keeps what is done
+    embedded = 0
+    while True:
+        with session_scope() as session:
+            done = embed_missing(session)
+        if not done:
+            break
+        embedded += done
+        log.info("Embedded %d product names", embedded)
+    print(f"Mercadona: {embedded} product names embedded")
 
 
 if __name__ == "__main__":
