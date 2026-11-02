@@ -27,15 +27,14 @@ def household_for(session: Session, *, user_id: int, chat_id: int, name: str) ->
         household = Household(name=DEFAULT_NAME, telegram_chat_id=chat_id)
         session.add(household)
         session.flush()
-    # «Ana es alérgica a…» may have added her already, without Telegram: link that member
-    first_name = name.split()[0] if name.split() else name
-    unlinked = session.scalars(
-        select(Member).where(Member.household_id == household.id, Member.telegram_user_id.is_(None))
-    ).all()
-    same = [m for m in unlinked if same_name(m.name, name) or same_name(m.name, first_name)]
-    if len(same) == 1:
-        same[0].telegram_user_id = user_id
-    else:
-        session.add(Member(household_id=household.id, name=name[:100], telegram_user_id=user_id))
+    # Always a new row, even if a member added in chat has the same name: a mother and her
+    # daughter can both be Ana, and linking the wrong one could later delete a child's allergy.
+    # A taken name gets a number («Ana 2»), so chat can still tell the two apart.
+    taken = session.scalars(select(Member.name).where(Member.household_id == household.id)).all()
+    unique, n = name[:96], 1
+    while any(same_name(unique, t) for t in taken):
+        n += 1
+        unique = f"{name[:96]} {n}"
+    session.add(Member(household_id=household.id, name=unique, telegram_user_id=user_id))
     session.flush()
     return household.id
