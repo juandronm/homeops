@@ -17,4 +17,5 @@ Agent = Literal["inventory", "meals"]
 class HouseholdState(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
     receipt: NotRequired[dict[str, Any] | None]  # PendingReceipt as JSON, owned by inventory
+    cart: NotRequired[dict[str, Any] | None]  # PendingCart as JSON, owned by meals
     route: NotRequired[Agent | None]  # the agent that answered the last message

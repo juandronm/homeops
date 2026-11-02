@@ -9,7 +9,15 @@ from tests.db._support import alembic_config, recreate_database, scratch_db_url
 
 pytestmark = pytest.mark.db
 
-TABLES = {"households", "members", "products", "pantry_items", "meal_plans", "price_snapshots"}
+TABLES = {
+    "households",
+    "members",
+    "products",
+    "pantry_items",
+    "meal_plans",
+    "price_snapshots",
+    "carts",
+}
 
 
 def test_migrations_match_models(db_url: URL) -> None:

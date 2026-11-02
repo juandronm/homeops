@@ -39,6 +39,8 @@ REPLACED = "↪️ Sustituido por el ticket nuevo."
 UPDATED_BELOW = "✏️ Corregido: mira la versión nueva más abajo."
 CLOSED_BY_TEXT = "✔️ Resuelto por mensaje."
 NOT_PENDING = "Este ticket ya no está pendiente."
+CART_NOT_PENDING = "Esta compra ya no está pendiente."
+CART_SAVE_FAILED = "😕 No he podido guardar la compra. Pulsa ✅ para intentarlo otra vez."
 AGENT_FAILED = "😕 Ahora mismo no puedo responder. ¿Está Ollama encendido? Prueba en un momento."
 NO_REPLY = "Perdona, no te he entendido. ¿Puedes decirlo de otra forma?"
 

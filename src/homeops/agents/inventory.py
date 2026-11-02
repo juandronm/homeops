@@ -54,6 +54,7 @@ from homeops.tools.pantry import (
     list_pantry,
     remove_item,
 )
+from homeops.tools.shopping import PendingCart
 from homeops.vision.draft import UNIT_LABEL, ReceiptDraft, format_amount
 
 logger = logging.getLogger(__name__)
@@ -209,19 +210,31 @@ class Context:
     household_id: int
 
 
+def _changed(
+    before: PendingReceipt | PendingCart | None, after: PendingReceipt | PendingCart | None
+) -> bool:
+    if before is None or after is None:
+        return before is not after
+    return (before.key, before.version) != (after.key, after.version)
+
+
 @dataclass(frozen=True)
 class Turn:
-    """What one user message did: the reply and the receipt before / after."""
+    """What one user message did: the reply, and the receipt and cart before / after."""
 
     reply: str
     before: PendingReceipt | None
     after: PendingReceipt | None
+    cart_before: PendingCart | None = None
+    cart_after: PendingCart | None = None
 
     @property
     def receipt_changed(self) -> bool:
-        if self.before is None or self.after is None:
-            return self.before is not self.after
-        return (self.before.key, self.before.version) != (self.after.key, self.after.version)
+        return _changed(self.before, self.after)
+
+    @property
+    def cart_changed(self) -> bool:
+        return _changed(self.cart_before, self.cart_after)
 
 
 def _load(raw: dict[str, Any] | None) -> PendingReceipt | None:
