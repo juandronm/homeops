@@ -1,6 +1,6 @@
-"""Phase 1 tables: households, members, products, pantry items."""
+"""Tables: households, members, products and their prices, pantry items, meal plans."""
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
@@ -9,12 +9,14 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    DateTime,
     Enum,
     ForeignKey,
     Index,
     Numeric,
     String,
     UniqueConstraint,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -113,6 +115,21 @@ class Product(TimestampMixin, Base):
     unit: Mapped[Unit] = mapped_column(_str_enum(Unit, "product_unit"))
     unit_size: Mapped[Decimal | None] = mapped_column(Numeric(10, 3))  # 1.5 (l), 500 (g)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBED_DIM))
+
+
+class PriceSnapshot(Base):
+    """A product's pack price as seen on one catalogue sync (never updated, only added)."""
+
+    __tablename__ = "price_snapshots"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), index=True
+    )
+    price: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # euros per pack
+    captured_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class PantryItem(TimestampMixin, Base):

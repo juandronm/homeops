@@ -1,0 +1,102 @@
+{
+  "id": 72,
+  "name": "Leche y bebidas vegetales",
+  "categories": [
+    {
+      "id": 343,
+      "name": "Leche semidesnatada",
+      "products": [
+        {
+          "id": "10381",
+          "packaging": null,
+          "display_name": "Leche semidesnatada Hacendado",
+          "price_instructions": {
+            "unit_price": "4.98",
+            "unit_size": 6.0,
+            "size_format": "l",
+            "bulk_price": "0.83",
+            "reference_format": "L",
+            "approx_size": false
+          }
+        },
+        {
+          "id": "10382",
+          "packaging": "Brik",
+          "display_name": "Leche semidesnatada Hacendado",
+          "price_instructions": {
+            "unit_price": "0.83",
+            "unit_size": 1.0,
+            "size_format": "l",
+            "bulk_price": "0.83",
+            "reference_format": "L",
+            "approx_size": false
+          }
+        },
+        {
+          "id": "10794",
+          "packaging": "Pack-6",
+          "display_name": "Leche semidesnatada Hacendado",
+          "price_instructions": {
+            "unit_price": "1.64",
+            "unit_size": 1.2,
+            "size_format": "l",
+            "bulk_price": "1.37",
+            "reference_format": "L",
+            "approx_size": false
+          }
+        },
+        {
+          "id": "99999",
+          "display_name": "Producto raro",
+          "packaging": null,
+          "price_instructions": {
+            "unit_price": "1.00",
+            "unit_size": 1.0,
+            "size_format": "dz",
+            "bulk_price": "1.00",
+            "reference_format": "dz",
+            "approx_size": false
+          }
+        }
+      ]
+    },
+    {
+      "id": 354,
+      "name": "Huevos",
+      "products": [
+        {
+          "id": "30167",
+          "packaging": "Paquete",
+          "display_name": "Huevos",
+          "price_instructions": {
+            "unit_price": "5.25",
+            "unit_size": 24.0,
+            "size_format": "ud",
+            "bulk_price": "0.22",
+            "reference_format": "dz",
+            "approx_size": false
+          }
+        }
+      ]
+    },
+    {
+      "id": 853,
+      "name": "Plátano y uva",
+      "products": [
+        {
+          "id": "3819",
+          "packaging": "Pieza",
+          "display_name": "Plátano de Canarias IGP",
+          "price_instructions": {
+            "unit_price": "0.48",
+            "unit_size": 0.16,
+            "size_format": "kg",
+            "bulk_price": "3.00",
+            "reference_format": "kg",
+            "approx_size": true
+          }
+        }
+      ]
+    }
+  ]
+}

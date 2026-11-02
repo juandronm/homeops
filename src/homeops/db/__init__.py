@@ -8,6 +8,7 @@ from homeops.db.models import (
     MealPlan,
     Member,
     PantryItem,
+    PriceSnapshot,
     Product,
     Unit,
 )
@@ -21,6 +22,7 @@ __all__ = [
     "MealPlan",
     "Member",
     "PantryItem",
+    "PriceSnapshot",
     "Product",
     "Unit",
     "get_engine",
