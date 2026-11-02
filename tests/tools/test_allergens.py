@@ -4,6 +4,8 @@ from homeops.tools.allergens import allergen_words, same_allergy
 def test_same_allergy_in_other_words() -> None:
     assert same_allergy("nueces", "frutos secos")
     assert same_allergy("intolerancia a la lactosa", "leche")
+    assert same_allergy("atún", "pescado")  # named by the food
+    assert same_allergy("gambas", "marisco")
     assert same_allergy("kiwi", "kiwis")  # not in the table: its own words
     assert not same_allergy("leche", "huevo")  # both in flan, still different allergies
     assert not same_allergy("kiwi", "fresa")

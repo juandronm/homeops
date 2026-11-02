@@ -54,16 +54,17 @@ ALLERGENS: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
 ]  # fmt: skip
 
 
-def allergen_groups(allergy: str) -> set[int]:
-    """Which rows of `ALLERGENS` this allergy is ("nueces" -> the frutos secos row)."""
-    return {i for i, (names, _) in enumerate(ALLERGENS) if any(matches(allergy, n) for n in names)}
-
-
 def allergen_words(allergy: str) -> list[str]:
     """Words that, in a dish, mean it contains `allergy`."""
-    return [allergy, *(food for i in sorted(allergen_groups(allergy)) for food in ALLERGENS[i][1])]
+    words = [allergy]
+    for names, foods in ALLERGENS:
+        if any(matches(allergy, n) for n in names):
+            words += foods
+    return words
 
 
 def same_allergy(a: str, b: str) -> bool:
-    """The same allergy, even in other words: «nueces» and «frutos secos»."""
-    return same_name(a, b) or bool(allergen_groups(a) & allergen_groups(b))
+    """The same allergy, even in other words: «nueces» / «frutos secos», «atún» / «pescado»."""
+    return any(same_name(w, b) for w in allergen_words(a)) or any(
+        same_name(w, a) for w in allergen_words(b)
+    )
