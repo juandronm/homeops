@@ -58,7 +58,8 @@ Reply with JSON only."""
 # «me he comido 2 yogures» must still reach inventory while a cart waits
 CART_WAITING = (
     "\nA shopping cart is waiting for approval: approving, cancelling or changing it "
-    '("sí", "quita el 3", "quita el ajo") goes to meals.'
+    '("sí", "quita el 3", "quita el ajo") goes to meals, even when another agent '
+    "answered last."
 )
 
 
