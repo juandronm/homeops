@@ -1,0 +1,88 @@
+import json
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from homeops.db.models import Unit
+from homeops.providers.mercadona import fetch_catalogue, parse_product
+
+CATEGORY = json.loads(
+    (Path(__file__).parent / "fixtures" / "mercadona_category.json").read_text(encoding="utf-8")
+)
+
+
+def raw(external_id: str) -> dict[str, Any]:
+    products = (p for sub in CATEGORY["categories"] for p in sub["products"])
+    return next(p for p in products if p["id"] == external_id)
+
+
+def test_parse_pack_price_and_total_size() -> None:
+    six_bricks = parse_product(raw("10381"))
+    assert six_bricks is not None
+    assert (six_bricks.price, six_bricks.unit_size, six_bricks.unit) == (
+        Decimal("4.98"),
+        Decimal("6000"),
+        Unit.ML,
+    )
+    assert six_bricks.unit_price == Decimal("0.83")  # €/l, as on the shelf label
+
+
+def test_parse_units_and_loose_fruit() -> None:
+    eggs = parse_product(raw("30167"))
+    banana = parse_product(raw("3819"))
+    assert eggs is not None and banana is not None
+    assert (eggs.unit, eggs.unit_size) == (Unit.UNIT, Decimal("24.0"))
+    assert (banana.unit, banana.unit_size, banana.unit_price) == (
+        Unit.G,
+        Decimal("160"),
+        Decimal("3.00"),
+    )
+
+
+def test_parse_keeps_tiny_packs_in_grams() -> None:
+    saffron = {
+        **raw("3819"),
+        "price_instructions": {**raw("3819")["price_instructions"], "unit_size": 0.0004},
+    }
+    parsed = parse_product(saffron)
+    assert parsed is not None and parsed.unit_size == Decimal("0.4") and parsed.unit is Unit.G
+
+
+def test_parse_skips_odd_or_broken_products() -> None:
+    assert parse_product(raw("99999")) is None  # unknown size format "dz"
+    assert parse_product({"id": "1", "display_name": "x"}) is None
+    broken = {
+        **raw("10382"),
+        "price_instructions": {**raw("10382")["price_instructions"], "unit_price": "gratis"},
+    }
+    assert parse_product(broken) is None
+    free = {
+        **raw("10382"),
+        "price_instructions": {**raw("10382")["price_instructions"], "unit_price": "0"},
+    }
+    assert parse_product(free) is None
+
+
+def test_fetch_walks_every_category() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        if request.url.path == "/api/categories/":
+            sections = [
+                {"categories": [{"id": 72, "name": "Leche"}]},
+                {"categories": [{"id": 73, "name": "Otra"}]},
+            ]
+            return httpx.Response(200, json={"results": sections})
+        return httpx.Response(200, json=CATEGORY)
+
+    client = httpx.Client(
+        base_url="https://tienda.mercadona.es/api/", transport=httpx.MockTransport(handler)
+    )
+    items = list(fetch_catalogue(client, delay=0))
+
+    assert seen == ["/api/categories/", "/api/categories/72/", "/api/categories/73/"]
+    assert len(items) == 2 * 5  # 5 good products per category response, the odd one skipped
+    assert items[0][1] == "Leche semidesnatada"

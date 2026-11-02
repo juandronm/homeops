@@ -383,7 +383,11 @@ homeops/
   - [x] `StoreProduct`: pack price, pack size and unit price (€/kg, €/l, €/unit, as on Spanish shelf labels)
   - [x] Mock catalogue (`src/homeops/data/mock_prices.csv`): ~50 everyday products for two stores, invented fixed prices, each store cheaper on different items
   - [x] `search(query)`: word matching both ways (plurals and accents ignored), cheapest per kg/l/unit first
-- [ ] `MercadonaProvider` (catalogue sync, caching, rate limiting)
+- [x] `MercadonaProvider` (`src/homeops/providers/mercadona.py`)
+  - [x] Sync: `uv run python -m homeops.providers.mercadona` walks the web-shop API (~150 categories, 1 request/s, ~3 min) into `products` + `price_snapshots` (one price per product per sync)
+  - [x] Postgres is the cache: `search()` reads the last sync, never the network; same matching and €/kg·l·unit order as the mock
+  - [x] Store data is untrusted: products with an unknown size format or no price are skipped; sizes kept in g / ml so 0.4 g of saffron stays exact
+  - [ ] Daily sync job (Phase 5 scheduler); promos and price history not used yet
 - [ ] Product catalogue embeddings (bge-m3) in pgvector + matching pipeline
 - [ ] Substitution logic (brand / size / category)
 - [ ] Deterministic cart optimiser (cheapest single store vs. split, with a "max stores" setting)
@@ -494,6 +498,7 @@ uv run python -m evals.benchmarks.model_swap        # text <-> vision swap time
 
 # 6a. Create the database tables
 uv run alembic upgrade head
+uv run python -m homeops.providers.mercadona       # optional: real Mercadona prices (~3 min)
 
 # 6b. Run the Telegram bot (needs Ollama, Postgres and the two TELEGRAM_* values)
 uv run python -m homeops.bot
