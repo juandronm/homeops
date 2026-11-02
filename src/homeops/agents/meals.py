@@ -3,19 +3,22 @@
     user text -> agent (picks tools) -> tools (run them) -> agent -> ... -> reply
 
 Same loop as the inventory agent, with its own tools. It runs as a subgraph
-of the supervisor and shares only `messages` with it. A new plan is sent to
-the user exactly as `plan_week` wrote it: 14 dishes are too many to leave to
-the model's retelling.
+of the supervisor and shares `messages` and the pending `cart` with it. A new
+plan or cart is sent to the user exactly as code wrote it: 14 dishes or a list
+of prices are too much to leave to the model's retelling.
 """
 
 import logging
-from typing import Any
+from collections.abc import Callable, Sequence
+from typing import Annotated, Any, NotRequired, TypedDict
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
-from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
 from langgraph.runtime import Runtime
 from pydantic import BaseModel, ValidationError
+from sqlalchemy.orm import Session
 
 from homeops.agents.inventory import (
     Context,
@@ -27,13 +30,13 @@ from homeops.agents.inventory import (
     recent,
 )
 from homeops.llm.structured import StructuredOutputError
+from homeops.providers.base import PriceProvider
 from homeops.tools.matching import contains, normalise
 from homeops.tools.meals import (
     WEEKDAYS,
     GetMealPlanArgs,
     GetShoppingListArgs,
     PlanWeekArgs,
-    PlanWeekResult,
     get_meal_plan,
     get_shopping_list,
     plan_week,
@@ -45,6 +48,19 @@ from homeops.tools.members import (
     set_member_profile,
 )
 from homeops.tools.pantry import household_today
+from homeops.tools.shopping import (
+    CANCELLED,
+    SAVED,
+    CartCancelArgs,
+    CartConfirmArgs,
+    CartRemoveLineArgs,
+    PendingCart,
+    PriceShoppingListArgs,
+    format_cart,
+    price_shopping_list,
+    save_cart,
+)
+from homeops.vision.draft import format_euros
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +71,13 @@ MEAL_TOOLS: dict[str, type[BaseModel]] = {
     "get_meal_plan": GetMealPlanArgs,
     "get_shopping_list": GetShoppingListArgs,
 }
+PRICE_TOOL: dict[str, type[BaseModel]] = {"price_shopping_list": PriceShoppingListArgs}
+CART_TOOLS: dict[str, type[BaseModel]] = {
+    "cart_remove_line": CartRemoveLineArgs,
+    "cart_confirm": CartConfirmArgs,
+    "cart_cancel": CartCancelArgs,
+}
+Stores = Callable[[Session], Sequence[PriceProvider]]  # the supermarkets to price in
 
 SYSTEM = """\
 You are HomeOps, the meals assistant of a family in Spain. Today is {today} ({weekday}).
@@ -72,13 +95,33 @@ Use the tools, and never guess:
   if there is no plan, offer to make one. Always call it: never answer about the plan
   from earlier messages. If it gives allergy_warnings, say which dish is not safe for whom
   and offer a new plan; never present that dish as fine.
-- what to buy, the shopping list, "¿qué tengo que comprar?" -> get_shopping_list;
+- only which items to buy, "¿qué tengo que comprar?" -> get_shopping_list;
   list every item it gives, separated by commas
+- "prepara la compra", "haz la compra", the cart, prices, "¿cuánto cuesta la lista?"
+  -> price_shopping_list straight away (it shows the priced cart; no get_shopping_list first)
+No tool changes the shopping list itself: to drop an item, price it and remove that cart line.
 If the user talks about themselves ("soy vegetariano") and you do not know their name, ask it.
 If a tool answers "ambiguous", ask which of the candidates the user means.
 Never say something was saved unless a tool did it.
 Step-by-step recipes are not ready yet.
 """
+
+CART = """
+A cart is waiting for the user's approval. Nothing is saved yet:
+{lines}
+While it waits: "quita el 3" / "quita el ajo" -> cart_remove_line(number=3) / its line number;
+"sí", "vale", "apruébala" -> cart_confirm; "no", "cancélala" -> cart_cancel.
+"""
+
+
+class State(TypedDict):
+    messages: Annotated[list[AnyMessage], add_messages]
+    cart: NotRequired[dict[str, Any] | None]  # PendingCart as JSON
+
+
+def load_cart(raw: dict[str, Any] | None) -> PendingCart | None:
+    return PendingCart.model_validate(raw) if raw else None
+
 
 NO_TOOL_NUDGE = (
     "[HomeOps check, not from the user] No tool ran for my last message, so nothing was saved "
@@ -99,20 +142,35 @@ def ground(name: str, args: dict[str, Any], said: str) -> dict[str, Any]:
 
 class MealsAgent:
     def __init__(
-        self, model: BaseChatModel, sessions: Sessions, *, history: int = 12, max_steps: int = 4
+        self,
+        model: BaseChatModel,
+        sessions: Sessions,
+        *,
+        stores: Stores | None = None,
+        history: int = 12,
+        max_steps: int = 4,
     ) -> None:
         self.model = model
         self.sessions = sessions
+        self.stores = stores
         self.history = history
         self.recursion_limit = 2 * max_steps + 1  # each step is an agent + a tools node
         self.graph = self._build().compile()
 
-    def _build(self) -> StateGraph[MessagesState, Context, MessagesState, MessagesState]:
-        def agent(state: MessagesState, runtime: Runtime[Context]) -> dict[str, Any]:
+    def _tools(self, cart: PendingCart | None) -> dict[str, type[BaseModel]]:
+        priced = PRICE_TOOL if self.stores else {}
+        return MEAL_TOOLS | priced | (CART_TOOLS if cart else {})
+
+    def _build(self) -> StateGraph[State, Context, State, State]:
+        def agent(state: State, runtime: Runtime[Context]) -> dict[str, Any]:
+            cart = load_cart(state.get("cart"))
             with self.sessions() as session:
                 today = household_today(session, runtime.context.household_id)
-            llm = self.model.bind_tools(openai_tools(MEAL_TOOLS))
+            llm = self.model.bind_tools(openai_tools(self._tools(cart)))
             system = SYSTEM.format(today=today.isoformat(), weekday=WEEKDAYS[today.weekday()])
+            if cart is not None:
+                lines = "\n".join(f"{n}. {line.name}" for n, line in enumerate(cart.lines, 1))
+                system += CART.format(lines=lines or "(no lines)")
             prompt: list[AnyMessage] = [SystemMessage(system)]
             prompt += recent(state["messages"], self.history)
             reply = llm.invoke(prompt)
@@ -121,30 +179,32 @@ class MealsAgent:
                 reply = llm.invoke([*prompt, reply, HumanMessage(NO_TOOL_NUDGE)])
             return {"messages": [reply]}
 
-        def tools(state: MessagesState, runtime: Runtime[Context]) -> dict[str, Any]:
+        def tools(state: State, runtime: Runtime[Context]) -> dict[str, Any]:
             last = state["messages"][-1]
             assert isinstance(last, AIMessage)
             hid = runtime.context.household_id
+            cart = load_cart(state.get("cart"))
             results: list[AnyMessage] = []
-            plan: str | None = None
+            shown: str | None = None
             said = _last_user_text(state["messages"])
             # Profile changes first: «Lucas es alérgico a X, planifica la semana» must plan with X
             for c in sorted(last.tool_calls, key=lambda c: c["name"] == "plan_week"):
-                content, text = self._call(c["name"], ground(c["name"], c["args"], said), hid)
+                args = ground(c["name"], c["args"], said)
+                content, text, cart = self._call(c["name"], args, hid, cart)
                 results.append(ToolMessage(content, tool_call_id=c["id"], name=c["name"]))
-                plan = text or plan
-            if plan:
-                results.append(AIMessage(plan))  # the reply; ends the turn
-            return {"messages": results}
+                shown = text or shown
+            if shown:
+                results.append(AIMessage(shown))  # the reply, as code wrote it; ends the turn
+            return {"messages": results, "cart": cart.model_dump(mode="json") if cart else None}
 
-        def route(state: MessagesState) -> str:
+        def route(state: State) -> str:
             last = state["messages"][-1] if state["messages"] else None
             return "tools" if isinstance(last, AIMessage) and last.tool_calls else END
 
-        def after_tools(state: MessagesState) -> str:
+        def after_tools(state: State) -> str:
             return END if isinstance(state["messages"][-1], AIMessage) else "agent"
 
-        graph = StateGraph(MessagesState, context_schema=Context)
+        graph = StateGraph(State, context_schema=Context)
         graph.add_node("agent", agent)
         graph.add_node("tools", tools)
         graph.add_edge(START, "agent")
@@ -152,20 +212,22 @@ class MealsAgent:
         graph.add_conditional_edges("tools", after_tools, ["agent", END])
         return graph
 
-    def _call(self, name: str, raw_args: dict[str, Any], hid: int) -> tuple[str, str | None]:
-        """Run one tool call: (result for the model, plan text for the user if one was made).
-
-        Errors go back to the model as JSON so it can recover.
-        """
-        schema = MEAL_TOOLS.get(name)
+    def _call(
+        self, name: str, raw_args: dict[str, Any], hid: int, cart: PendingCart | None
+    ) -> tuple[str, str | None, PendingCart | None]:
+        """Run one tool call: (result for the model, the reply when code writes it, the
+        pending cart after it). Errors go back to the model as JSON so it can recover."""
+        tools = self._tools(cart)
+        schema = tools.get(name)
         if schema is None:
-            return _json({"error": f"unknown tool {name}", "tools": sorted(MEAL_TOOLS)}), None
+            return _json({"error": f"unknown tool {name}", "tools": sorted(tools)}), None, cart
         try:
             args = schema.model_validate(raw_args)
         except ValidationError as exc:
             problems = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]
-            return _json({"error": "invalid arguments", "problems": problems}), None
+            return _json({"error": "invalid arguments", "problems": problems}), None, cart
         logger.info("tool %s(%s)", name, raw_args)
+        text: str | None = None
         try:
             with self.sessions() as session:
                 match args:
@@ -175,14 +237,36 @@ class MealsAgent:
                         result = get_member_profiles(session, hid)
                     case PlanWeekArgs():
                         result = plan_week(session, hid, args, self.model)
+                        text = result.text
                     case GetMealPlanArgs():
                         result = get_meal_plan(session, hid, args)
                     case GetShoppingListArgs():
                         result = get_shopping_list(session, hid)
+                    case PriceShoppingListArgs():
+                        assert self.stores is not None  # only offered when stores are set
+                        priced = price_shopping_list(session, hid, self.stores(session), self.model)
+                        if isinstance(priced, PendingCart):
+                            cart, text = priced, format_cart(priced)
+                            result = {"status": "cart_shown", "lines": len(priced.lines)}
+                        else:
+                            result = priced  # no plan, plan over, or nothing to buy
+                    case CartRemoveLineArgs() if cart is not None:
+                        cart = cart.model_copy(deep=True)
+                        removed = cart.remove(args.number)
+                        cart.version += 1
+                        result = {"status": "removed", "line": removed.name}
+                        text = format_cart(cart)
+                    case CartConfirmArgs() if cart is not None:
+                        save_cart(session, hid, cart)
+                        text = SAVED.format(total=format_euros(float(cart.total)))
+                        result, cart = {"status": "saved"}, None
+                    case CartCancelArgs():
+                        result, text, cart = {"status": "cancelled"}, CANCELLED, None
                     case _:
                         raise AssertionError(f"no handler for {name}")
         except StructuredOutputError:
             logger.exception("plan_week: no valid plan from the model")
-            return _json({"error": "the plan could not be made, try again"}), None
-        text = result.text if isinstance(result, PlanWeekResult) else None
-        return _json(result), text
+            return _json({"error": "the plan could not be made, try again"}), None, cart
+        except IndexError as exc:  # a cart line number that does not exist
+            return _json({"error": str(exc)}), None, cart
+        return _json(result), text, cart

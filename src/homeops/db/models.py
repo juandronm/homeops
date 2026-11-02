@@ -174,3 +174,18 @@ class MealPlan(TimestampMixin, Base):
     week_start: Mapped[date]  # first planned day
     # [{"date": "2026-11-02", "lunch": {...}, "dinner": {...}}, ...]
     days: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+
+
+class Cart(TimestampMixin, Base):
+    """A shopping cart the household approved in chat (nothing is bought automatically)."""
+
+    __tablename__ = "carts"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    household_id: Mapped[int] = mapped_column(
+        ForeignKey("households.id", ondelete="CASCADE"), index=True
+    )
+    # [{"item": "leche", "store": "mercadona", "external_id": "10381", "price": "4.98", ...}]
+    lines: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    total: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # euros
+    savings: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))  # vs the best single store

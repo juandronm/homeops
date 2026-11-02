@@ -1,0 +1,91 @@
+"""The bot's cart buttons and «sí» / «no», with an in-memory cart store and real Postgres."""
+
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from homeops.bot import app, messages
+from homeops.db import Cart, Unit
+from homeops.tools.shopping import CartLine, PendingCart, format_cart
+from tests.bot.test_handlers import Harness
+
+pytestmark = pytest.mark.db
+
+
+class Carts:
+    """Stands in for HomeOps: holds the pending cart and the notes the bot leaves."""
+
+    def __init__(self, cart: PendingCart | None) -> None:
+        self.cart = cart
+        self.notes: list[str] = []
+
+    def pending_cart(self, thread: str) -> PendingCart | None:
+        return self.cart
+
+    def set_cart(self, thread: str, cart: PendingCart | None, *, note: str | None = None) -> None:
+        self.cart = cart
+        if note:
+            self.notes.append(note)
+
+
+def _bot(session: Session) -> tuple[Harness, Carts]:
+    bot = Harness(session)  # its model has no replies: nothing here may ask it
+    line = CartLine(
+        item="leche",
+        store="mercadona",
+        external_id="10381",
+        name="Leche entera Hacendado",
+        price=Decimal("0.96"),
+        unit_size=Decimal(1000),
+        unit=Unit.ML,
+    )
+    shown = bot.chat.add("🛒 …")
+    carts = Carts(PendingCart(key="k1", lines=[line], message_id=shown.message_id))
+    bot.context.bot_data["deps"].carts = carts
+    return bot, carts
+
+
+def _saved(session: Session) -> list[Cart]:
+    return list(session.scalars(select(Cart)))
+
+
+def test_approve_button_saves_once_and_updates_the_message(session: Session) -> None:
+    bot, carts = _bot(session)
+
+    bot.send(app.cart_button, button="cart_ok", key="k1")
+    again = bot.send(app.cart_button, button="cart_ok", key="k1")
+
+    [saved] = _saved(session)
+    assert saved.total == Decimal("0.96") and saved.lines[0]["external_id"] == "10381"
+    assert carts.cart is None and len(carts.notes) == 1
+    assert carts.notes[0].startswith("✅ Compra aprobada: 0,96 €.")  # the agent hears it too
+    assert (bot.chat.sent[1].text or "").endswith(carts.notes[0])  # the cart message says so
+    assert bot.chat.sent[1].reply_markup is None  # no buttons left to tap
+    assert again is not None and again.answers == [messages.CART_NOT_PENDING]
+
+
+def test_bare_yes_or_no_answers_the_cart_without_the_model(session: Session) -> None:
+    bot, carts = _bot(session)
+    bot.send(app.text_reply, text="¡Sí!")
+    assert len(_saved(session)) == 1 and carts.cart is None
+
+    bot, carts = _bot(session)
+    bot.send(app.text_reply, text="no")
+    assert len(_saved(session)) == 1  # still only the first one
+    assert carts.cart is None and "cancelada" in carts.notes[0]
+
+
+def test_a_button_from_an_older_cart_does_nothing(session: Session) -> None:
+    bot, carts = _bot(session)
+
+    query = bot.send(app.cart_button, button="cart_ok", key="old")
+
+    assert query is not None and query.answers == [messages.CART_NOT_PENDING]
+    assert _saved(session) == [] and carts.cart is not None
+
+
+def test_the_summary_is_what_the_buttons_approve() -> None:
+    cart = PendingCart(key="k", lines=[])
+    assert "No queda nada en la compra." in format_cart(cart)

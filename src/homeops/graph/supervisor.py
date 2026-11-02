@@ -24,9 +24,10 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from homeops.agents.inventory import Context, InventoryAgent, PendingReceipt, Turn
-from homeops.agents.meals import MealsAgent
+from homeops.agents.meals import MealsAgent, load_cart
 from homeops.graph.state import Agent, HouseholdState
 from homeops.llm.structured import StructuredOutputError, structured_call
+from homeops.tools.shopping import PendingCart
 
 logger = logging.getLogger(__name__)
 
@@ -46,8 +47,9 @@ Pick the agent that should answer the user's LAST message:
 - inventory: the food at home (fridge, freezer, cupboards): bought, ate, used or threw
   something away, "¿tengo ...?", how much is left, what expires, supermarket receipts.
   Also greetings, thanks and small talk.
-- meals: meal plans and menus, what to cook or eat, recipes, cooking ideas, the family's
-  diets, allergies, dislikes and nutrition goals, the shopping list for a plan.
+- meals: someone's allergies, intolerances, diet, dislikes or nutrition goals ("soy alérgico
+  a..."), meal plans and menus, what to cook or eat, recipes, cooking ideas, the shopping
+  list for a plan and what it costs ("prepara la compra", "¿cuánto cuesta la lista?").
   Asking what to cook or eat is meals, even when it is "with what I have at home".
 A short follow-up ("la entera", "sí", "2 kg", "¿y mañana?") goes to the agent that
 answered just before: {previous}.
@@ -90,6 +92,8 @@ class HomeOps:
     def route(self, state: HouseholdState) -> Agent:
         if state.get("receipt"):
             return "inventory"  # corrections and «sí» / «no» to the pending receipt
+        if state.get("cart"):
+            return "meals"  # the same for a pending cart
         previous = state.get("route") or FALLBACK
         prompt = [
             SystemMessage(ROUTER.format(previous=previous)),
@@ -143,9 +147,20 @@ class HomeOps:
             update["route"] = "inventory"  # a follow-up to the note is about the receipt
         self.graph.update_state(self._config(thread), update, as_node="inventory")
 
+    def pending_cart(self, thread: str) -> PendingCart | None:
+        return load_cart(self.graph.get_state(self._config(thread)).values.get("cart"))
+
+    def set_cart(self, thread: str, cart: PendingCart | None, *, note: str | None = None) -> None:
+        """Store (or clear) the pending cart; `note` tells the agents what happened."""
+        update: dict[str, Any] = {"cart": cart.model_dump(mode="json") if cart else None}
+        if note:
+            update["messages"] = [AIMessage(note)]
+            update["route"] = "meals"
+        self.graph.update_state(self._config(thread), update, as_node="meals")
+
     def chat(self, thread: str, household_id: int, text: str) -> Turn:
         config = self._config(thread) | {"recursion_limit": self.recursion_limit}
-        before = self.pending(thread)
+        before, cart_before = self.pending(thread), self.pending_cart(thread)
         state = self.graph.invoke(
             {"messages": [HumanMessage(text)]}, config, context=Context(household_id)
         )
@@ -153,4 +168,10 @@ class HomeOps:
         reply = last.text if isinstance(last, AIMessage) and not last.tool_calls else ""
         raw = state.get("receipt")
         after = PendingReceipt.model_validate(raw) if raw else None
-        return Turn(reply=reply.strip(), before=before, after=after)
+        return Turn(
+            reply=reply.strip(),
+            before=before,
+            after=after,
+            cart_before=cart_before,
+            cart_after=load_cart(state.get("cart")),
+        )

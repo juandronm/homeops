@@ -406,7 +406,13 @@ homeops/
   - [x] Savings = what the cart's packs would cost at the best single store, at that store's own €/kg·l·unit (same amounts on both sides), when both buy the same items
   - [x] Try it: `uv run python -m homeops.optimisation.cart lentejas cebolla "tomate triturado"` (real Mercadona) or `... --mock` (the invented two-store catalogue, to see a split)
   - [ ] One pack per item for now: the meal plan's shopping list has names, no amounts
-- [ ] Approval flow: `interrupt()` + Telegram inline buttons
+- [x] Approval flow in Telegram (`src/homeops/tools/shopping.py`, meals agent, bot)
+  - [x] «prepara la compra» → `price_shopping_list`: the plan's shopping list, priced on real Mercadona, sent as code writes it with ✅ Aprobar / ❌ Cancelar
+  - [x] The cart waits in the chat's saved conversation like a pending receipt (same pattern instead of `interrupt()`: tested, survives a restart); while it waits, every message goes to the meals agent
+  - [x] Corrections in chat («quita el ajo», «quita el 3») with `cart_*` tools offered only while a cart is pending; a bare «sí» / «no» answers at once, without the model
+  - [x] Approving saves it in `carts` (for the Phase 4 budget). Nothing is ever bought or ordered
+  - [x] Live (real `qwen3:8b` + Mercadona): priced in ~6 s, a line removed in ~1 s, approved in 0.5 s
+  - [ ] Swapping a line for another product in chat
 
 **Product matching benchmark (30 items, real Mercadona catalogue, `qwen3:8b`):** 93% precision@1 (28/30). Misses: «plátanos» → plantain (Plátano macho) over Plátano de Canarias, and «merluza» → no match although «Porciones de merluza» was offered. «Carne de canguro» correctly matches nothing. Median 0.94 s per item (max 2.3 s) with `OLLAMA_MAX_LOADED_MODELS=2`; it was 8.5 s with `1`, nearly all of it bge-m3 and `qwen3:8b` swapping in and out. With `2`, receipts still load the vision model 100% on the GPU (text → vision 8.0 s, back 5.8 s).
 

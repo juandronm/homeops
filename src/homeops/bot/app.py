@@ -43,7 +43,10 @@ from homeops.tools.pantry import (
     get_expiring,
     list_pantry,
 )
-from homeops.vision.draft import ReceiptDraft
+from homeops.tools.shopping import CANCELLED as CART_CANCELLED
+from homeops.tools.shopping import SAVED as CART_SAVED
+from homeops.tools.shopping import PendingCart, format_cart, save_cart
+from homeops.vision.draft import ReceiptDraft, format_euros
 from homeops.vision.receipt import ReceiptParse
 
 logger = logging.getLogger(__name__)
@@ -68,6 +71,16 @@ class Assistant(Protocol):
     def chat(self, thread: str, household_id: int, text: str) -> Turn: ...
 
 
+class Carts(Protocol):
+    """Where the pending shopping cart lives (HomeOps); the bot reads and clears it."""
+
+    def pending_cart(self, thread: str) -> PendingCart | None: ...
+
+    def set_cart(
+        self, thread: str, cart: PendingCart | None, *, note: str | None = None
+    ) -> None: ...
+
+
 @dataclass
 class Deps:
     """What the handlers need from the rest of HomeOps; tests pass fakes."""
@@ -77,6 +90,7 @@ class Deps:
     sessions: Callable[[], AbstractContextManager[Session]]
     agent: Assistant
     classify: Classifier | None = None
+    carts: Carts | None = None  # None: no shopping carts (tests of the inventory agent alone)
     # One receipt at a time: two photos at once would fight over the GPU
     vision_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -301,6 +315,11 @@ async def text_reply(update: Update, context: Context) -> None:
         if pending is not None:
             await _finish(update, context, pending, save=answer in _YES)
             return
+        if deps.carts is not None:
+            cart = await asyncio.to_thread(deps.carts.pending_cart, thread)
+            if cart is not None:
+                await _finish_cart(update, context, cart, save=answer in _YES)
+                return
 
     hid = await _household(update, context)
     await context.bot.send_chat_action(chat.id, ChatAction.TYPING)
@@ -310,9 +329,13 @@ async def text_reply(update: Update, context: Context) -> None:
         logger.exception("agent failed")
         await message.reply_text(msg.AGENT_FAILED)
         return
-    await message.reply_text(turn.reply or msg.NO_REPLY)
+    new_cart = turn.cart_after if deps.carts is not None and turn.cart_changed else None
+    buttons = _cart_buttons(new_cart.key) if new_cart is not None else None
+    shown = await message.reply_text(turn.reply or msg.NO_REPLY, reply_markup=buttons)
     if turn.receipt_changed:
         await _show_receipt_change(update, context, turn)
+    if deps.carts is not None and turn.cart_changed:
+        await _show_cart_change(update, context, turn, shown.message_id)
 
 
 async def _show_receipt_change(update: Update, context: Context, turn: Turn) -> None:
@@ -328,6 +351,80 @@ async def _show_receipt_change(update: Update, context: Context, turn: Turn) -> 
         )
         moved = after.model_copy(update={"message_id": shown.message_id})
         await asyncio.to_thread(_deps(context).agent.set_pending, _thread(update), moved)
+
+
+# -------------------------------------------------------------------- carts
+
+
+def _cart_buttons(key: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton("✅ Aprobar", callback_data=f"cart_ok:{key}"),
+                InlineKeyboardButton("❌ Cancelar", callback_data=f"cart_no:{key}"),
+            ]
+        ]
+    )
+
+
+async def _show_cart_change(update: Update, context: Context, turn: Turn, shown_id: int) -> None:
+    """The agent made, edited or closed the cart: the old message loses its buttons."""
+    carts = _deps(context).carts
+    assert carts is not None
+    before, after = turn.cart_before, turn.cart_after
+    if before is not None and before.message_id is not None:
+        text = format_cart(before, msg.UPDATED_BELOW if after else msg.CLOSED_BY_TEXT)
+        await _edit(context, update, before.message_id, text)
+    if after is not None:  # the reply just sent shows it, with the buttons
+        moved = after.model_copy(update={"message_id": shown_id})
+        await asyncio.to_thread(carts.set_cart, _thread(update), moved)
+
+
+async def _finish_cart(update: Update, context: Context, cart: PendingCart, *, save: bool) -> None:
+    """Approve (save) or cancel the pending cart and update the message that shows it."""
+    deps, thread = _deps(context), _thread(update)
+    carts = deps.carts
+    assert carts is not None
+    await asyncio.to_thread(carts.set_cart, thread, None)  # first: a double tap saves once
+
+    async def show(text: str, buttons: InlineKeyboardMarkup | None = None) -> None:
+        if cart.message_id is not None:
+            await _edit(context, update, cart.message_id, text, buttons)
+
+    if not save:
+        await show(format_cart(cart, CART_CANCELLED))
+        await asyncio.to_thread(carts.set_cart, thread, None, note=CART_CANCELLED)
+        return
+    hid = await _household(update, context)
+
+    def store() -> None:
+        with deps.sessions() as session:
+            save_cart(session, hid, cart)
+
+    try:
+        await asyncio.to_thread(store)
+    except Exception:
+        logger.exception("could not save cart")
+        await asyncio.to_thread(carts.set_cart, thread, cart)  # let the user retry
+        await show(format_cart(cart, msg.CART_SAVE_FAILED), _cart_buttons(cart.key))
+        return
+    saved = CART_SAVED.format(total=format_euros(float(cart.total)))
+    await show(format_cart(cart, saved))
+    await asyncio.to_thread(carts.set_cart, thread, None, note=saved)
+
+
+@members_only
+async def cart_button(update: Update, context: Context) -> None:
+    query = update.callback_query
+    assert query is not None
+    action, _, key = (query.data or "").partition(":")
+    carts = _deps(context).carts
+    cart = None if carts is None else await asyncio.to_thread(carts.pending_cart, _thread(update))
+    if cart is None or cart.key != key:
+        await query.answer(msg.CART_NOT_PENDING)
+        return
+    await query.answer()
+    await _finish_cart(update, context, cart, save=action == "cart_ok")
 
 
 # --------------------------------------------------------------------- app
@@ -358,6 +455,7 @@ def build_app(token: str, deps: Deps) -> Application[Any, Any, Any, Any, Any, An
     new = filters.UpdateType.MESSAGE
     app.add_handler(MessageHandler(new & (filters.PHOTO | filters.Document.IMAGE), receipt_photo))
     app.add_handler(CallbackQueryHandler(receipt_button, pattern=r"^(add|cancel):"))
+    app.add_handler(CallbackQueryHandler(cart_button, pattern=r"^cart_(ok|no):"))
     app.add_handler(MessageHandler(new & filters.TEXT & ~filters.COMMAND, text_reply))
     app.add_error_handler(_on_error)
     return app
@@ -388,6 +486,7 @@ def main() -> int:
     from homeops.db import session_scope
     from homeops.graph import HomeOps
     from homeops.llm import get_chat_model
+    from homeops.providers import MercadonaProvider
     from homeops.tools.expiry import llm_classifier
     from homeops.vision.receipt import parse_receipt
 
@@ -408,7 +507,7 @@ def main() -> int:
     agent = HomeOps(
         model,
         InventoryAgent(model, session_scope, classify=classify),
-        MealsAgent(model, session_scope),
+        MealsAgent(model, session_scope, stores=lambda session: [MercadonaProvider(session)]),
         checkpointer=postgres_checkpointer(settings.database_url),
     )
     deps = Deps(
@@ -417,6 +516,7 @@ def main() -> int:
         sessions=session_scope,
         agent=agent,
         classify=classify,
+        carts=agent,
     )
     app = build_app(settings.telegram_bot_token.get_secret_value(), deps)
     print(f"HomeOps bot running for {len(deps.allowed_users)} user(s). Ctrl+C to stop.")

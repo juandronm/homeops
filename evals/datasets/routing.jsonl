@@ -38,3 +38,5 @@
 {"id": "switch-02", "message": "¿Y qué hago de cena con eso?", "agent": "meals", "previous": "inventory", "history": [["user", "¿Qué caduca esta semana?"], ["assistant", "El pollo caduca en 2 días y el tomate en 5."]]}
 {"id": "switch-03", "message": "Me he comido el último yogur", "agent": "inventory", "previous": "meals", "history": [["user", "Planifica la semana"], ["assistant", "Lunes: lentejas…"]]}
 {"id": "switch-04", "message": "Soy alérgico al marisco", "agent": "meals", "previous": "inventory", "history": [["user", "Compré gambas"], ["assistant", "Añadidas 500 g de gambas."]]}
+{"id": "meal-14", "message": "Prepara la compra de esta semana", "agent": "meals", "previous": "inventory"}
+{"id": "meal-15", "message": "¿Cuánto me va a costar la lista de la compra?", "agent": "meals", "previous": "inventory", "history": [["user", "¿Tengo arroz?"], ["assistant", "Sí, tienes 1 kg de arroz."]]}
