@@ -35,6 +35,8 @@ def test_ground_drops_places_and_dates_the_user_did_not_say() -> None:
     kept = ground("add_items", {"items": [{"location": "freezer", "expires_at": "x"}]}, said)
     assert kept == {"items": [{"location": "freezer", "expires_at": "x"}]}
     assert args["location"] == "pantry"  # the original is not modified
+    size = {"items": [{"name": "agua", "expires_at": "2027-01-01"}]}
+    assert ground("add_items", size, "2 botellas de agua de 1.5 l") == {"items": [{"name": "agua"}]}
 
 
 def test_ground_reads_quantity_zero_as_all_of_it() -> None:

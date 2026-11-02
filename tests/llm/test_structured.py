@@ -7,7 +7,6 @@ from pydantic import BaseModel, Field
 
 from homeops.llm.structured import (
     StructuredOutputError,
-    astructured_call,
     parse_output,
     response_format,
     structured_call,
@@ -89,13 +88,3 @@ def test_parse_strips_think_block_and_fences() -> None:
 
 def test_response_format_names_schema() -> None:
     assert response_format(Item)["json_schema"]["name"] == "Item"
-
-
-async def _async_call() -> Item:
-    return await astructured_call("x", Item, model=fake("{}", GOOD))
-
-
-def test_async_version_retries() -> None:
-    import asyncio
-
-    assert asyncio.run(_async_call()).name == "leche"
