@@ -397,7 +397,15 @@ homeops/
   - [x] `best_match` (`src/homeops/providers/matching.py`): `qwen3:8b` picks one of 8 candidates by number, or none
   - [x] Benchmark: `uv run python -m evals.benchmarks.product_matching` (30 shopping-list items, precision@1)
 - [ ] Substitution logic (brand / size / category)
-- [ ] Deterministic cart optimiser (cheapest single store vs. split, with a "max stores" setting)
+  - [x] Brand and size: `best_match` already chooses among 8 candidates, the plain version at the lowest unit price
+  - [x] A product whose name lacks some of the item's words («espaguetis» → «Spaghetti») is marked ≈ so the user can check it
+  - [ ] Category swaps when a store has nothing that fits (today the item is listed as not found)
+- [x] Deterministic cart optimiser (`src/homeops/optimisation/cart.py`)
+  - [x] `find_offers`: the model picks one product per item and store; `optimise` is plain arithmetic over those offers
+  - [x] Tries every combination of up to `max_stores` stores: fewest missing items, then the lowest €/kg·l·unit (so a smaller pack never looks cheaper), then the lowest total, then the fewest stores
+  - [x] Savings = what the cart's packs would cost at the best single store, at that store's own €/kg·l·unit (same amounts on both sides), when both buy the same items
+  - [x] Try it: `uv run python -m homeops.optimisation.cart lentejas cebolla "tomate triturado"` (real Mercadona) or `... --mock` (the invented two-store catalogue, to see a split)
+  - [ ] One pack per item for now: the meal plan's shopping list has names, no amounts
 - [ ] Approval flow: `interrupt()` + Telegram inline buttons
 
 **Product matching benchmark (30 items, real Mercadona catalogue, `qwen3:8b`):** 93% precision@1 (28/30). Misses: «plátanos» → plantain (Plátano macho) over Plátano de Canarias, and «merluza» → no match although «Porciones de merluza» was offered. «Carne de canguro» correctly matches nothing. Median 0.94 s per item (max 2.3 s) with `OLLAMA_MAX_LOADED_MODELS=2`; it was 8.5 s with `1`, nearly all of it bge-m3 and `qwen3:8b` swapping in and out. With `2`, receipts still load the vision model 100% on the GPU (text → vision 8.0 s, back 5.8 s).

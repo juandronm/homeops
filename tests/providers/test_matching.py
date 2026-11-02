@@ -43,9 +43,15 @@ def test_the_model_picks_a_candidate_by_number() -> None:
 
 def test_zero_or_no_valid_answer_means_no_match() -> None:
     assert best_match(Shelf(SIX_PACK), "pan", model=ScriptedModel.replying('{"number": 0}')) is None
-    # 2 is not a candidate: rejected by the schema on every try
-    wrong = ScriptedModel.replying(*['{"number": 2}'] * 3)
-    assert best_match(Shelf(SIX_PACK), "leche", model=wrong) is None
+    # 3 is not a candidate: rejected by the schema on every try
+    wrong = ScriptedModel.replying(*['{"number": 3}'] * 3)
+    assert best_match(Shelf(SIX_PACK, QUAIL), "leche", model=wrong) is None
+
+
+def test_a_lone_candidate_named_like_the_item_skips_the_model() -> None:
+    assert best_match(Shelf(QUAIL), "huevos", model=ScriptedModel.replying()) == QUAIL
+    # Not named like the item: the model still decides
+    assert best_match(Shelf(QUAIL), "pan", model=ScriptedModel.replying('{"number": 0}')) is None
 
 
 def test_nothing_to_pick_from_skips_the_model() -> None:

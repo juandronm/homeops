@@ -15,6 +15,7 @@ from pydantic import Field, create_model
 
 from homeops.llm.structured import StructuredOutputError, structured_call
 from homeops.providers.base import PriceProvider, StoreProduct
+from homeops.tools.matching import contains
 from homeops.vision.draft import UNIT_LABEL, format_amount, format_euros
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,10 @@ def best_match(
     candidates = provider.search(item, limit=k)
     if not candidates:
         return None
+    if len(candidates) == 1 and contains(candidates[0].name, item):
+        # The only candidate, with every word of the item: qwen3:8b answers «none»
+        # to exactly this case («Leche entera» for «leche entera»), so don't ask
+        return candidates[0]
     numbers: Any = Literal[tuple(range(len(candidates) + 1))]
     schema = create_model(
         "ProductChoice",
