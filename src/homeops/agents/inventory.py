@@ -77,14 +77,18 @@ class PendingReceipt(BaseModel):
 
 def save_receipt(
     session: Session, household_id: int, draft: ReceiptDraft, classify: Classifier | None
-) -> AddItemsResult:
-    """Put the receipt's food in the pantry and log what it cost as an expense."""
-    added = add_items(session, household_id, draft.to_add_items(), classify=classify)
+) -> AddItemsResult | None:
+    """Put the receipt's food in the pantry and log what it cost as an expense.
+
+    None: this receipt was already logged, so nothing changed.
+    """
     # What was paid: the printed total, else the sum of every line read (non-food too).
     # Corrections to the draft change the pantry, not what the till charged.
     amount = Decimal(str(draft.total if draft.total is not None else draft.lines_sum))
     if amount <= 0:
-        return added
+        # shortcut: no price means nothing to match on, so a resent receipt like this adds its
+        # food again; fingerprint the item lines if that shows up.
+        return add_items(session, household_id, draft.to_add_items(), classify=classify)
     today = household_today(session, household_id)
     expense = Expense(
         household_id=household_id,
@@ -92,7 +96,10 @@ def save_receipt(
         store=draft.store[:100] if draft.store else None,
         spent_on=min(draft.purchase_date or today, today),  # a misread future date
     )
-    # The same receipt sent twice (a resent photo, two family members) is one purchase
+    # The same receipt sent twice (a resent photo, two family members) is one purchase.
+    # shortcut: matches on amount+day+store, so a real repeat purchase is reported as already
+    # saved, and two confirms at the same instant can both pass; add a receipt fingerprint
+    # column if either shows up.
     seen = session.scalar(
         select(Expense.id).where(
             Expense.household_id == household_id,
@@ -101,9 +108,11 @@ def save_receipt(
             Expense.store.is_not_distinct_from(expense.store),
         )
     )
-    if seen is None:
-        session.add(expense)
-        session.flush()
+    if seen is not None:
+        return None
+    added = add_items(session, household_id, draft.to_add_items(), classify=classify)
+    session.add(expense)
+    session.flush()
     return added
 
 
@@ -131,7 +140,10 @@ class ReceiptAddLineArgs(BaseModel):
 
 
 class ReceiptConfirmArgs(BaseModel):
-    """Pending receipt: the user agrees; put all its lines in the pantry."""
+    """Pending receipt: the user agrees; put all its lines in the pantry.
+
+    Status "already_saved": the same receipt was saved before, so nothing was added.
+    """
 
 
 class ReceiptCancelArgs(BaseModel):
@@ -563,6 +575,8 @@ class InventoryAgent:
         match args:
             case ReceiptConfirmArgs():
                 saved = save_receipt(session, hid, draft, self.classify)
+                if saved is None:
+                    return {"status": "already_saved"}, None
                 return {"status": "saved", "items": len(saved.items)}, None
             case ReceiptCancelArgs():
                 return {"status": "cancelled"}, None

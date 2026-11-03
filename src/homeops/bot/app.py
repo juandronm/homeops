@@ -264,7 +264,7 @@ async def _finish(update: Update, context: Context, pending: PendingReceipt, *, 
     await show(draft.summary(msg.SAVING))
     hid = await _household(update, context)
 
-    def store() -> AddItemsResult:
+    def store() -> AddItemsResult | None:
         with deps.sessions() as session:
             return save_receipt(session, hid, draft, deps.classify)
 
@@ -274,6 +274,10 @@ async def _finish(update: Update, context: Context, pending: PendingReceipt, *, 
         logger.exception("could not save receipt")
         await asyncio.to_thread(deps.agent.set_pending, thread, pending)  # let the user retry
         await show(draft.summary(msg.SAVE_FAILED), _buttons(pending.key))
+        return
+    if result is None:
+        await show(f"{draft.heading()}\n\n{msg.ALREADY_SAVED}")
+        await asyncio.to_thread(deps.agent.set_pending, thread, None, note=msg.ALREADY_SAVED_NOTE)
         return
     await show(f"{draft.heading()}\n\n{msg.format_added(result)}")
     note = msg.SAVED_NOTE.format(count=len(result.items))

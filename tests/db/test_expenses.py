@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from homeops.agents.inventory import save_receipt
-from homeops.db import Budget, Expense, Household, Unit
+from homeops.db import Budget, Expense, Household, PantryItem, Unit
 from homeops.tools.pantry import household_today
 from homeops.vision.draft import DraftItem, ReceiptDraft
 
@@ -54,14 +54,17 @@ def test_no_total_uses_the_lines_and_a_future_date_means_today(session: Session,
 
 def test_the_same_receipt_twice_is_one_expense(session: Session, hid: int) -> None:
     receipt = draft(23.45, 23.40, date(2026, 10, 19))
-    save_receipt(session, hid, receipt, None)
-    save_receipt(session, hid, receipt, None)  # resent photo, or another family member
+    assert save_receipt(session, hid, receipt, None) is not None
+    # resent photo, or another family member
+    assert save_receipt(session, hid, receipt, None) is None
     save_receipt(session, hid, draft(9.10, 9.10, date(2026, 10, 19)), None)  # another shop
 
     assert [amount for amount, _, _ in expenses(session, hid)] == [
         Decimal("23.45"),
         Decimal("9.10"),
     ]
+    milk = session.scalars(select(PantryItem).where(PantryItem.household_id == hid)).all()
+    assert sum(item.quantity for item in milk) == 2  # one litre per distinct receipt
 
 
 def test_nothing_readable_logs_nothing(session: Session, hid: int) -> None:
