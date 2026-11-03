@@ -132,10 +132,14 @@ class FinanceAgent:
             last = state["messages"][-1]
             assert isinstance(last, AIMessage)
             said = _last_user_text(state["messages"])
+            # «50 € para carne», then «mejor 60»: the category was named one message before
+            asked = [m.text for m in state["messages"] if isinstance(m, HumanMessage)]
+            lately = " ".join(asked[-2:])
             results: list[AnyMessage] = []
             shown: str | None = None
             for c in last.tool_calls:
-                content, text = self._call(c["name"], c["args"], runtime.context.household_id, said)
+                hid = runtime.context.household_id
+                content, text = self._call(c["name"], c["args"], hid, said, lately)
                 results.append(ToolMessage(content, tool_call_id=c["id"], name=c["name"]))
                 shown = text or shown
             if shown:
@@ -151,7 +155,7 @@ class FinanceAgent:
         return graph
 
     def _call(
-        self, name: str, raw_args: dict[str, Any], hid: int, said: str
+        self, name: str, raw_args: dict[str, Any], hid: int, said: str, lately: str = ""
     ) -> tuple[str, str | None]:
         """Run one tool call: (result for the model, the reply). Errors go back to the model."""
         schema = FINANCE_TOOLS.get(name)
@@ -165,7 +169,7 @@ class FinanceAgent:
         if isinstance(args, SetBudgetArgs) and not said_amount(args.amount, said):
             return _json({"error": "the user did not say that amount; ask how much"}), None
         category = args.category if isinstance(args, SetBudgetArgs) else None
-        if category and not said_category(category, said):
+        if category and not said_category(category, lately or said):
             # Saving it for the whole month instead would be worse: «100 para limpieza»
             return _json({"error": "the user named no food category; ask which one"}), None
         if (
