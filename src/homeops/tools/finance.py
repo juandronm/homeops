@@ -114,8 +114,8 @@ def budget_status(
     )
 
 
-def cart_warning(session: Session, household_id: int, total: Decimal) -> str | None:
-    """A line for the cart message when buying it would go over this month's budget."""
+def cart_warning(session: Session, household_id: int, total: Decimal) -> tuple[str, Decimal] | None:
+    """(a line for the cart message, by how much) when buying it would break this month's budget."""
     # shortcut: approved carts not yet bought are not counted (carts have no bought flag),
     # so the same shop is never counted twice; count them once receipts link to carts.
     s = budget_status(session, household_id)
@@ -125,11 +125,13 @@ def cart_warning(session: Session, household_id: int, total: Decimal) -> str | N
     budget = Decimal(str(s.budget))
     if after <= budget:
         return None
-    return (
+    over = after - budget
+    line = (
         f"⚠️ Presupuesto de {MONTHS[s.month.month - 1]}: con esta compra llevarías "
         f"{format_euros(float(after))} € de {format_euros(float(budget))} € "
-        f"({format_euros(float(after - budget))} € de más)."
+        f"({format_euros(float(over))} € de más)."
     )
+    return line, over
 
 
 def format_status(s: BudgetStatus) -> str:

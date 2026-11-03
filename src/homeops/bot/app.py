@@ -334,7 +334,7 @@ async def text_reply(update: Update, context: Context) -> None:
         await message.reply_text(msg.AGENT_FAILED)
         return
     new_cart = turn.cart_after if deps.carts is not None and turn.cart_changed else None
-    buttons = _cart_buttons(new_cart.key) if new_cart is not None else None
+    buttons = _cart_buttons(new_cart) if new_cart is not None else None
     shown = await message.reply_text(turn.reply or msg.NO_REPLY, reply_markup=buttons)
     if turn.receipt_changed:
         await _show_receipt_change(update, context, turn)
@@ -360,15 +360,18 @@ async def _show_receipt_change(update: Update, context: Context, turn: Turn) -> 
 # -------------------------------------------------------------------- carts
 
 
-def _cart_buttons(key: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
+def _cart_buttons(cart: PendingCart) -> InlineKeyboardMarkup:
+    rows = [
         [
-            [
-                InlineKeyboardButton("✅ Aprobar", callback_data=f"cart_ok:{key}"),
-                InlineKeyboardButton("❌ Cancelar", callback_data=f"cart_no:{key}"),
-            ]
+            InlineKeyboardButton("✅ Aprobar", callback_data=f"cart_ok:{cart.key}"),
+            InlineKeyboardButton("❌ Cancelar", callback_data=f"cart_no:{cart.key}"),
         ]
-    )
+    ]
+    if cart.drop:  # a cheaper cart fits the budget
+        rows.append(
+            [InlineKeyboardButton("✅ Aprobar sin esos", callback_data=f"cart_cheap:{cart.key}")]
+        )
+    return InlineKeyboardMarkup(rows)
 
 
 async def _show_cart_change(update: Update, context: Context, turn: Turn, shown_id: int) -> None:
@@ -384,8 +387,14 @@ async def _show_cart_change(update: Update, context: Context, turn: Turn, shown_
         await asyncio.to_thread(carts.set_cart, _thread(update), moved)
 
 
-async def _finish_cart(update: Update, context: Context, cart: PendingCart, *, save: bool) -> None:
-    """Approve (save) or cancel the pending cart and update the message that shows it."""
+async def _finish_cart(
+    update: Update, context: Context, pending: PendingCart, *, save: bool, cheaper: bool = False
+) -> None:
+    """Approve (save) or cancel the pending cart and update the message that shows it.
+
+    `cheaper`: approve it without the lines suggested to fit the budget.
+    """
+    cart = pending.cheaper() if cheaper and pending.drop else pending
     deps, thread = _deps(context), _thread(update)
     carts = deps.carts
     assert carts is not None
@@ -409,8 +418,8 @@ async def _finish_cart(update: Update, context: Context, cart: PendingCart, *, s
         saved = await asyncio.to_thread(store)
     except Exception:
         logger.exception("could not save cart")
-        await asyncio.to_thread(carts.set_cart, thread, cart)  # let the user retry
-        await show(format_cart(cart, msg.CART_SAVE_FAILED), _cart_buttons(cart.key))
+        await asyncio.to_thread(carts.set_cart, thread, pending)  # let the user retry
+        await show(format_cart(pending, msg.CART_SAVE_FAILED), _cart_buttons(pending))
         return
     await show(format_cart(cart, saved))
     await asyncio.to_thread(carts.set_cart, thread, None, note=saved)
@@ -427,7 +436,9 @@ async def cart_button(update: Update, context: Context) -> None:
         await query.answer(msg.CART_NOT_PENDING)
         return
     await query.answer()
-    await _finish_cart(update, context, cart, save=action == "cart_ok")
+    await _finish_cart(
+        update, context, cart, save=action != "cart_no", cheaper=action == "cart_cheap"
+    )
 
 
 # --------------------------------------------------------------------- app
@@ -458,7 +469,7 @@ def build_app(token: str, deps: Deps) -> Application[Any, Any, Any, Any, Any, An
     new = filters.UpdateType.MESSAGE
     app.add_handler(MessageHandler(new & (filters.PHOTO | filters.Document.IMAGE), receipt_photo))
     app.add_handler(CallbackQueryHandler(receipt_button, pattern=r"^(add|cancel):"))
-    app.add_handler(CallbackQueryHandler(cart_button, pattern=r"^cart_(ok|no):"))
+    app.add_handler(CallbackQueryHandler(cart_button, pattern=r"^cart_(ok|no|cheap):"))
     app.add_handler(MessageHandler(new & filters.TEXT & ~filters.COMMAND, text_reply))
     app.add_error_handler(_on_error)
     return app

@@ -46,6 +46,7 @@ class PendingCart(BaseModel):
     lines: list[CartLine]
     missing: list[str] = Field(default_factory=list)  # no store sells these
     savings: Decimal | None = None  # vs the best single store; dropped after an edit
+    drop: list[int] = Field(default_factory=list)  # lines to remove to fit the budget (1-based)
     message_id: int | None = Field(default=None, description="Chat message showing it")
 
     @property
@@ -86,6 +87,35 @@ class PendingCart(BaseModel):
         self.savings = None
         return self.lines.pop(number - 1)
 
+    def cheaper(self) -> "PendingCart":
+        """The cart without the lines suggested to fit the budget."""
+        cart = self.model_copy(deep=True)
+        for number in sorted(self.drop, reverse=True):
+            cart.remove(number)
+        cart.drop = []
+        return cart
+
+
+def lines_to_drop(cart: PendingCart, over: Decimal) -> list[int]:
+    """Line numbers to remove so the cart costs `over` less: one line if one is enough
+    (the cheapest that is), else the dearest first. [] when only an empty cart would fit."""
+    numbered = list(enumerate(cart.lines, start=1))
+    enough = [(n, line) for n, line in numbered if line.price >= over]
+    if enough:
+        picked = [min(enough, key=lambda p: p[1].price)]
+    else:
+        picked, saved = [], Decimal(0)
+        for n, line in sorted(numbered, key=lambda p: p[1].price, reverse=True):
+            if saved >= over:
+                break
+            picked.append((n, line))
+            saved += line.price
+        if saved < over:
+            return []
+    if len(picked) == len(cart.lines):
+        return []
+    return sorted(n for n, _ in picked)
+
 
 # ------------------------------------------------------------- tool schemas
 
@@ -101,7 +131,11 @@ class CartRemoveLineArgs(BaseModel):
 
 
 class CartConfirmArgs(BaseModel):
-    """Pending cart: the user approves it as it is."""
+    """Pending cart: the user approves it."""
+
+    cheaper: bool = Field(
+        default=False, description="true: without the lines suggested to fit the budget"
+    )
 
 
 class CartCancelArgs(BaseModel):
@@ -143,7 +177,23 @@ def approve_cart(session: Session, household_id: int, cart: PendingCart) -> str:
     save_cart(session, household_id, cart)
     saved = SAVED.format(total=format_euros(float(cart.total)))
     warning = cart_warning(session, household_id, cart.total)
-    return f"{saved}\n{warning}" if warning else saved
+    return f"{saved}\n{warning[0]}" if warning else saved
+
+
+def check_budget(session: Session, household_id: int, cart: PendingCart) -> str | None:
+    """The budget note for the cart message; sets `cart.drop` to a cheaper cart that fits."""
+    warning = cart_warning(session, household_id, cart.total)
+    cart.drop = lines_to_drop(cart, warning[1]) if warning else []
+    if warning is None:
+        return None
+    if not cart.drop:
+        return f"{warning[0]}\nNi quitando productos cabe en el presupuesto."
+    names = " y ".join(f"«{cart.lines[n - 1].name}»" for n in cart.drop)
+    less = sum((cart.lines[n - 1].price for n in cart.drop), Decimal(0))
+    return (
+        f"{warning[0]}\n💡 Sin {names} ({format_euros(float(less))} € menos) cabe: "
+        "pulsa «Aprobar sin esos» o di «sin esos»."
+    )
 
 
 # ------------------------------------------------------------------- output

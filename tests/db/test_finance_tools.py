@@ -79,8 +79,9 @@ def test_a_cart_is_flagged_only_when_it_breaks_the_budget(session: Session, hid:
     month = MONTHS[today.month - 1]
     assert cart_warning(session, hid, Decimal("52.40")) == (
         f"⚠️ Presupuesto de {month}: con esta compra llevarías 432,40 € de 400,00 € "
-        "(32,40 € de más)."
+        "(32,40 € de más).",
+        Decimal("32.40"),
     )
     spend(session, hid, "30.00", today)  # already over before the cart
     warning = cart_warning(session, hid, Decimal("1.00"))
-    assert warning is not None and warning.endswith("411,00 € de 400,00 € (11,00 € de más).")
+    assert warning is not None and warning[0].endswith("411,00 € de 400,00 € (11,00 € de más).")

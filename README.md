@@ -431,11 +431,12 @@ homeops/
   - [x] Code writes every Finance reply; the model only picks the tool, it never retells amounts
   - [x] The supervisor routes to `finance`; what a list or cart costs stays with meals
   - [x] A resent receipt (same amount, store and day) is recognised and not counted twice
-- [ ] Guardrail: every cart goes through Finance before approval
+- [x] Guardrail: every cart goes through Finance before approval
   - [x] A cart that would go over this month's budget shows «⚠️ Presupuesto de noviembre: con esta compra llevarías 432,40 € de 400,00 € (32,40 € de más)» above the buttons (`cart_warning`, `src/homeops/tools/finance.py`). Plain code, no model call
   - [x] A warning, not a block: the family still approves with one tap. Removing a line checks again, and approving (✅, «sí» or the agent) repeats the warning in the confirmation
   - [x] Approved carts not yet bought don't count toward spending: carts have no "bought" flag, so a cart later scanned as a receipt would be counted twice
-  - [ ] A cheaper alternative cart when it goes over
+  - [x] A cheaper alternative cart when it goes over: «💡 Sin «Salmón» (9,00 € menos) cabe», with a third button «✅ Aprobar sin esos» (or «sin esos» in chat → `cart_confirm(cheaper=true)`). `lines_to_drop` picks one line if one is enough (the cheapest that is), else the dearest first. Only Mercadona is priced live, so splitting stores or other packs would not save anything yet
+  - [x] When even removing products cannot fit (the month is already over), the cart says so and offers no alternative
 - [ ] Monthly report (text + simple chart image)
 
 **Exit:** a cart that would exceed the budget is flagged before approval, with a cheaper alternative cart offered.
