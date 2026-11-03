@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from homeops.db import Budget, Expense, Household
-from homeops.tools.finance import SetBudgetArgs, budget_status, set_budget
+from homeops.tools.finance import MONTHS, SetBudgetArgs, budget_status, cart_warning, set_budget
 from homeops.tools.pantry import household_today
 
 pytestmark = pytest.mark.db
@@ -66,3 +66,21 @@ def test_no_budget_still_shows_what_was_spent(session: Session, hid: int) -> Non
     s = budget_status(session, hid, today=date(2026, 11, 10))
 
     assert (s.status, s.spent, s.budget) == ("no_budget", 12.3, None)
+
+
+def test_a_cart_is_flagged_only_when_it_breaks_the_budget(session: Session, hid: int) -> None:
+    today = household_today(session, hid)
+    assert cart_warning(session, hid, Decimal("50")) is None  # no budget yet
+
+    session.add(Budget(household_id=hid, month=today.replace(day=1), amount=Decimal("400")))
+    spend(session, hid, "380.00", today)
+    assert cart_warning(session, hid, Decimal("20.00")) is None  # exactly the limit
+
+    month = MONTHS[today.month - 1]
+    assert cart_warning(session, hid, Decimal("52.40")) == (
+        f"⚠️ Presupuesto de {month}: con esta compra llevarías 432,40 € de 400,00 € "
+        "(32,40 € de más)."
+    )
+    spend(session, hid, "30.00", today)  # already over before the cart
+    warning = cart_warning(session, hid, Decimal("1.00"))
+    assert warning is not None and warning.endswith("411,00 € de 400,00 € (11,00 € de más).")

@@ -18,6 +18,7 @@ from homeops.db.models import Cart as SavedCart
 from homeops.db.models import Unit
 from homeops.optimisation.cart import Cart, find_offers, optimise, savings
 from homeops.providers.base import PriceProvider
+from homeops.tools.finance import cart_warning
 from homeops.tools.meals import get_shopping_list
 from homeops.vision.draft import UNIT_LABEL, format_amount, format_euros
 
@@ -137,6 +138,14 @@ def save_cart(session: Session, household_id: int, cart: PendingCart) -> int:
     return row.id
 
 
+def approve_cart(session: Session, household_id: int, cart: PendingCart) -> str:
+    """Save the approved cart; the reply says so, and warns when it breaks the budget."""
+    save_cart(session, household_id, cart)
+    saved = SAVED.format(total=format_euros(float(cart.total)))
+    warning = cart_warning(session, household_id, cart.total)
+    return f"{saved}\n{warning}" if warning else saved
+
+
 # ------------------------------------------------------------------- output
 
 
@@ -144,7 +153,7 @@ def _store(name: str) -> str:
     return name.capitalize()
 
 
-def format_cart(cart: PendingCart, question: str = ASK) -> str:
+def format_cart(cart: PendingCart, question: str = ASK, note: str | None = None) -> str:
     """Chat message (Spanish) listing the cart and asking for approval."""
     stores = cart.stores
     head = f"🛒 Compra: {format_euros(float(cart.total))} €"
@@ -164,5 +173,7 @@ def format_cart(cart: PendingCart, question: str = ASK) -> str:
         rows += ["", f"No lo he encontrado: {', '.join(cart.missing)}."]
     if cart.savings:
         rows += ["", f"💶 Ahorras {format_euros(float(cart.savings))} € repartiendo la compra."]
+    if note:
+        rows += ["", note]
     rows += ["", question]
     return "\n".join(rows)

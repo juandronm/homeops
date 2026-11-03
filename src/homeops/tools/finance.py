@@ -114,6 +114,24 @@ def budget_status(
     )
 
 
+def cart_warning(session: Session, household_id: int, total: Decimal) -> str | None:
+    """A line for the cart message when buying it would go over this month's budget."""
+    # shortcut: approved carts not yet bought are not counted (carts have no bought flag),
+    # so the same shop is never counted twice; count them once receipts link to carts.
+    s = budget_status(session, household_id)
+    if s.budget is None:
+        return None
+    after = Decimal(str(s.spent)) + total
+    budget = Decimal(str(s.budget))
+    if after <= budget:
+        return None
+    return (
+        f"⚠️ Presupuesto de {MONTHS[s.month.month - 1]}: con esta compra llevarías "
+        f"{format_euros(float(after))} € de {format_euros(float(budget))} € "
+        f"({format_euros(float(after - budget))} € de más)."
+    )
+
+
 def format_status(s: BudgetStatus) -> str:
     """The reply, as code writes it: money is not left to the model's retelling."""
     name = MONTHS[s.month.month - 1].capitalize()
