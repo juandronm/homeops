@@ -208,7 +208,8 @@ class Expense(TimestampMixin, Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # euros
     store: Mapped[str | None] = mapped_column(String(100))
     spent_on: Mapped[date]
-    category: Mapped[str | None] = mapped_column(String(50))  # filled by categorisation
+    # What it cost per spending category, adding up to `amount`: {"Lácteos y huevos": "3.20"}
+    by_category: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=text("'{}'"))
 
 
 class Budget(TimestampMixin, Base):

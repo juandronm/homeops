@@ -20,8 +20,10 @@ def hid(session: Session) -> int:
     return household.id
 
 
-def spend(session: Session, hid: int, amount: str, on: date) -> None:
-    session.add(Expense(household_id=hid, amount=Decimal(amount), spent_on=on))
+def spend(session: Session, hid: int, amount: str, on: date, **by_category: str) -> None:
+    session.add(
+        Expense(household_id=hid, amount=Decimal(amount), spent_on=on, by_category=by_category)
+    )
     session.flush()
 
 
@@ -85,3 +87,13 @@ def test_a_cart_is_flagged_only_when_it_breaks_the_budget(session: Session, hid:
     spend(session, hid, "30.00", today)  # already over before the cart
     warning = cart_warning(session, hid, Decimal("1.00"))
     assert warning is not None and warning[0].endswith("411,00 € de 400,00 € (11,00 € de más).")
+
+
+def test_status_adds_up_each_category_over_the_month(session: Session, hid: int) -> None:
+    spend(session, hid, "10.00", date(2026, 11, 2), Bebidas="4.00", Otros="6.00")
+    spend(session, hid, "5.50", date(2026, 11, 5), Bebidas="5.50")
+    spend(session, hid, "99.00", date(2026, 10, 31), Bebidas="99.00")  # last month
+
+    s = budget_status(session, hid, today=date(2026, 11, 10))
+
+    assert s.by_category == {"Bebidas": 9.5, "Otros": 6.0}

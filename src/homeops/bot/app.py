@@ -418,8 +418,11 @@ async def _finish_cart(
         saved = await asyncio.to_thread(store)
     except Exception:
         logger.exception("could not save cart")
-        await asyncio.to_thread(carts.set_cart, thread, pending)  # let the user retry
-        await show(format_cart(pending, msg.CART_SAVE_FAILED), _cart_buttons(pending))
+        # Retry what was being approved (the cheaper cart after «sin esos»); without the
+        # cheaper option, which this message no longer explains
+        retry = cart.model_copy(update={"drop": []})
+        await asyncio.to_thread(carts.set_cart, thread, retry)
+        await show(format_cart(retry, msg.CART_SAVE_FAILED), _cart_buttons(retry))
         return
     await show(format_cart(cart, saved))
     await asyncio.to_thread(carts.set_cart, thread, None, note=saved)

@@ -424,7 +424,11 @@ homeops/
   - [x] Receipts are what was spent: confirming one (✅, «sí» or the agent) logs its printed total, or the sum of its lines, with store and date (`save_receipt`)
   - [x] Approved carts count as planned, not spent: they stay in `carts`, so a cart that is then bought and scanned is never counted twice
   - [x] `budgets`: a limit per month, for the whole month (one only) or per category
-- [ ] Categorisation (rules first, LLM fallback)
+- [x] Categorisation (rules first, LLM fallback)
+  - [x] Each priced receipt line gets the food category the pantry already uses for expiry dates (the shelf-life table's keywords first, `qwen3:8b` only for names it does not know); `SPENDING` (`src/homeops/tools/finance.py`) groups those 42 into 7 spending categories: Fruta y verdura, Carne y pescado, Lácteos y huevos, Pan y bollería, Despensa, Congelados y preparados, Bebidas
+  - [x] The rest of what the till charged (cleaning, bags, unpriced or unknown lines) is «Otros»; a discount printed apart is shared out, so the parts always add up to the receipt total (`expenses.by_category`, migration `0006`)
+  - [x] «¿cómo voy de presupuesto?» ends with «En qué: Carne y pescado 45,20 € · Fruta y verdura 30,10 € · …», biggest first
+  - [ ] Per-category budgets («50 € para carne»): the table allows them, nothing sets them yet
 - [x] Budget status + month-end forecast (`src/homeops/tools/finance.py`, Finance agent `src/homeops/agents/finance.py`)
   - [x] «el presupuesto es 400 €», «350 en enero» → `set_budget` (whole month; a month without a year is the next one with that name). The amount must be in the user's words, so the model cannot invent one
   - [x] «¿cómo voy de presupuesto?» → `get_budget_status`: spent this month (confirmed receipts), what is left, and the month-end total at this pace. No forecast before day 7: one big first shop would predict several times the real total

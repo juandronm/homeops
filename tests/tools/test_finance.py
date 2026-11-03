@@ -1,9 +1,17 @@
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
 from homeops.agents.finance import said_amount, said_month
-from homeops.tools.finance import BudgetStatus, _month_start, format_status
+from homeops.tools.expiry import default_table
+from homeops.tools.finance import (
+    SPENDING,
+    BudgetStatus,
+    _month_start,
+    format_status,
+    split_by_category,
+)
 
 
 def status(**fields: object) -> BudgetStatus:
@@ -73,3 +81,39 @@ def test_the_budget_amount_must_be_in_the_users_words(amount: float, said: str, 
 )
 def test_a_budget_month_must_be_in_the_users_words(month: int, said: str, ok: bool) -> None:
     assert said_month(month, said) is ok
+
+
+def test_every_food_category_has_one_spending_category() -> None:
+    grouped = [food for foods in SPENDING.values() for food in foods]
+    assert sorted(grouped) == sorted(default_table().categories)
+
+
+def _euros(parts: dict[str, str]) -> dict[str, Decimal]:
+    return {name: Decimal(euros) for name, euros in parts.items()}
+
+
+@pytest.mark.parametrize(
+    ("amount", "lines", "parts"),
+    [
+        # the rest of the till total (non-food, unpriced, unknown food) is «Otros»
+        ("10.00", [("leche", "1.20"), ("yogur", "2.00"), ("pollo", "4.50"), (None, "1.00")],
+         {"Lácteos y huevos": "3.20", "Carne y pescado": "4.50", "Otros": "2.30"}),
+        ("5.00", [], {"Otros": "5.00"}),  # nothing readable per line
+        # a discount printed apart: shared out, and the parts still add up to what was paid
+        ("9.00", [("fruta", "5.00"), ("pan", "5.00")],
+         {"Fruta y verdura": "4.50", "Pan y bollería": "4.50"}),
+        ("1.00", [("fruta", "1.00"), ("pan", "1.00"), ("pollo", "1.00")],
+         {"Fruta y verdura": "0.34", "Pan y bollería": "0.33", "Carne y pescado": "0.33"}),
+    ],
+)  # fmt: skip
+def test_a_receipt_split_by_category(
+    amount: str, lines: list[tuple[str | None, str]], parts: dict[str, str]
+) -> None:
+    split = split_by_category(Decimal(amount), [(food, Decimal(t)) for food, t in lines])
+    assert split == _euros(parts)
+    assert sum(split.values()) == Decimal(amount)
+
+
+def test_the_status_says_where_the_money_went_biggest_first() -> None:
+    text = format_status(status(by_category={"Otros": 10.0, "Carne y pescado": 60.0}))
+    assert text.endswith("\nEn qué: Carne y pescado 60,00 € · Otros 10,00 €.")

@@ -38,7 +38,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from homeops.db.models import Expense, Unit
-from homeops.tools.expiry import Classifier
+from homeops.tools.expiry import Classifier, EstimateExpiryArgs, estimate_expiry
+from homeops.tools.finance import CENT, split_by_category
 from homeops.tools.matching import matches
 from homeops.tools.pantry import (
     AddItemsArgs,
@@ -110,6 +111,17 @@ def save_receipt(
     )
     if seen is not None:
         return None
+    # The same lookup add_items makes for the expiry date (the model's answers are cached)
+    lines = [
+        (
+            estimate_expiry(EstimateExpiryArgs(name=item.name), today, classify=classify).category,
+            Decimal(str(item.line_total)).quantize(CENT),
+        )
+        for item in draft.items
+        if item.line_total is not None
+    ]
+    parts = split_by_category(expense.amount, lines)
+    expense.by_category = {name: str(euros) for name, euros in parts.items()}
     added = add_items(session, household_id, draft.to_add_items(), classify=classify)
     session.add(expense)
     session.flush()

@@ -44,6 +44,16 @@ def test_a_saved_receipt_logs_what_the_till_charged(session: Session, hid: int) 
     assert expenses(session, hid) == [(Decimal("23.45"), "Mercadona", date(2026, 10, 19))]
 
 
+def test_a_saved_receipt_is_split_by_category(session: Session, hid: int) -> None:
+    receipt = draft(23.45, 23.40, date(2026, 10, 19))
+    receipt.items.append(DraftItem(name="Producto raro", quantity=1, unit=Unit.UNIT))  # no price
+
+    save_receipt(session, hid, receipt, lambda _: None)  # the model cannot place it either
+
+    [expense] = session.scalars(select(Expense).where(Expense.household_id == hid))
+    assert expense.by_category == {"Lácteos y huevos": "0.99", "Otros": "22.46"}
+
+
 def test_no_total_uses_the_lines_and_a_future_date_means_today(session: Session, hid: int) -> None:
     today = household_today(session, hid)
 
