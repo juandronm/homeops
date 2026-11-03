@@ -86,6 +86,8 @@ def save_receipt(
     # Corrections to the draft change the pantry, not what the till charged.
     amount = Decimal(str(draft.total if draft.total is not None else draft.lines_sum))
     if amount <= 0:
+        # shortcut: no price means nothing to match on, so a resent receipt like this adds its
+        # food again; fingerprint the item lines if that shows up.
         return add_items(session, household_id, draft.to_add_items(), classify=classify)
     today = household_today(session, household_id)
     expense = Expense(
