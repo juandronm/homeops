@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from homeops.agents.finance import said_amount
+from homeops.agents.finance import said_amount, said_month
 from homeops.tools.finance import BudgetStatus, _month_start, format_status
 
 
@@ -60,3 +60,16 @@ def test_a_month_without_a_year_is_the_next_one_with_that_name() -> None:
 )
 def test_the_budget_amount_must_be_in_the_users_words(amount: float, said: str, ok: bool) -> None:
     assert said_amount(amount, said) is ok
+
+
+@pytest.mark.parametrize(
+    ("month", "said", "ok"),
+    [
+        (1, "quiero gastar 350 en enero", True),
+        (12, "El presupuesto de Diciembre es 300", True),
+        (1, "el presupuesto es 350", False),  # copied from the prompt's example
+        (5, "mayo", True),
+    ],
+)
+def test_a_budget_month_must_be_in_the_users_words(month: int, said: str, ok: bool) -> None:
+    assert said_month(month, said) is ok

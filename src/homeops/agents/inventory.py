@@ -12,7 +12,7 @@ the model gets the receipt_* tools to correct it only while one is pending.
 import json
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
@@ -248,6 +248,17 @@ class State(TypedDict):
 @dataclass(frozen=True)
 class Context:
     household_id: int
+
+
+def route(state: Mapping[str, Any]) -> str:
+    """After the agent: run the tools it called, or end the turn."""
+    last = state["messages"][-1] if state["messages"] else None
+    return "tools" if isinstance(last, AIMessage) and last.tool_calls else END
+
+
+def after_tools(state: Mapping[str, Any]) -> str:
+    """After the tools: a reply written by code ends the turn, else the agent goes on."""
+    return END if isinstance(state["messages"][-1], AIMessage) else "agent"
 
 
 def _changed(
@@ -497,10 +508,6 @@ class InventoryAgent:
                 )
                 results.append(ToolMessage(content, tool_call_id=call["id"], name=call["name"]))
             return {"messages": results, "receipt": _dump(pending)}
-
-        def route(state: State) -> str:
-            last = state["messages"][-1] if state["messages"] else None
-            return "tools" if isinstance(last, AIMessage) and last.tool_calls else END
 
         graph = StateGraph(State, context_schema=Context)
         graph.add_node("agent", agent)

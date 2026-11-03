@@ -26,8 +26,10 @@ from homeops.agents.inventory import (
     _json,
     _last_user_text,
     _needs_tool,
+    after_tools,
     openai_tools,
     recent,
+    route,
 )
 from homeops.llm.structured import StructuredOutputError
 from homeops.providers.base import PriceProvider
@@ -196,13 +198,6 @@ class MealsAgent:
             if shown:
                 results.append(AIMessage(shown))  # the reply, as code wrote it; ends the turn
             return {"messages": results, "cart": cart.model_dump(mode="json") if cart else None}
-
-        def route(state: State) -> str:
-            last = state["messages"][-1] if state["messages"] else None
-            return "tools" if isinstance(last, AIMessage) and last.tool_calls else END
-
-        def after_tools(state: State) -> str:
-            return END if isinstance(state["messages"][-1], AIMessage) else "agent"
 
         graph = StateGraph(State, context_schema=Context)
         graph.add_node("agent", agent)
