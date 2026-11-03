@@ -37,6 +37,8 @@ from homeops.agents.inventory import PendingReceipt, Turn, save_receipt
 from homeops.bot import messages as msg
 from homeops.bot.households import household_for
 from homeops.tools.expiry import Classifier
+from homeops.tools.finance import MONTHS
+from homeops.tools.matching import contains
 from homeops.tools.pantry import (
     AddItemsResult,
     GetExpiringArgs,
@@ -44,6 +46,7 @@ from homeops.tools.pantry import (
     get_expiring,
     list_pantry,
 )
+from homeops.tools.report import format_report, monthly_report, report_chart
 from homeops.tools.shopping import CANCELLED as CART_CANCELLED
 from homeops.tools.shopping import PendingCart, approve_cart, format_cart
 from homeops.vision.draft import ReceiptDraft
@@ -175,6 +178,26 @@ async def expiring(update: Update, context: Context) -> None:
             return msg.format_expiring(items, days)
 
     await _reply_long(update, await asyncio.to_thread(read))
+
+
+@members_only
+async def report(update: Update, context: Context) -> None:
+    """/informe [mes]: the month's spending as text, then as a chart. No model involved."""
+    said = " ".join(context.args or [])
+    month = next((n for n, name in enumerate(MONTHS, 1) if contains(said, name)), None)
+    hid = await _household(update, context)
+    sessions = _deps(context).sessions
+
+    def read() -> tuple[str, bytes | None]:
+        with sessions() as session:
+            r = monthly_report(session, hid, month)
+            return format_report(r), report_chart(r)
+
+    text, chart = await asyncio.to_thread(read)
+    assert update.effective_message is not None
+    await update.effective_message.reply_text(text)
+    if chart is not None:
+        await update.effective_message.reply_photo(chart)
 
 
 async def _reply_long(update: Update, text: str) -> None:
@@ -456,6 +479,7 @@ async def _set_commands(app: Application[Any, Any, Any, Any, Any, Any]) -> None:
         [
             BotCommand("despensa", "Lo que hay en casa"),
             BotCommand("caduca", "Lo que caduca pronto"),
+            BotCommand("informe", "Los gastos del mes"),
             BotCommand("ayuda", "Qué sé hacer"),
         ]
     )
@@ -468,6 +492,7 @@ def build_app(token: str, deps: Deps) -> Application[Any, Any, Any, Any, Any, An
     app.add_handler(CommandHandler(["ayuda", "help"], help_command))
     app.add_handler(CommandHandler("despensa", pantry))
     app.add_handler(CommandHandler("caduca", expiring))
+    app.add_handler(CommandHandler("informe", report))
     # New messages only: an edited one would run again («2 yogures» added twice)
     new = filters.UpdateType.MESSAGE
     app.add_handler(MessageHandler(new & (filters.PHOTO | filters.Document.IMAGE), receipt_photo))

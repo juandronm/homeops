@@ -1,13 +1,15 @@
 from datetime import date
 from decimal import Decimal
+from typing import get_args
 
 import pytest
 
-from homeops.agents.finance import said_amount, said_month
+from homeops.agents.finance import said_amount, said_category, said_month
 from homeops.tools.expiry import default_table
 from homeops.tools.finance import (
     SPENDING,
     BudgetStatus,
+    Spending,
     _month_start,
     format_status,
     split_by_category,
@@ -117,3 +119,28 @@ def test_a_receipt_split_by_category(
 def test_the_status_says_where_the_money_went_biggest_first() -> None:
     text = format_status(status(by_category={"Otros": 10.0, "Carne y pescado": 60.0}))
     assert text.endswith("\nEn qué: Carne y pescado 60,00 € · Otros 10,00 €.")
+
+
+@pytest.mark.parametrize(
+    ("category", "said", "ok"),
+    [
+        ("Carne y pescado", "50 € para carne", True),
+        ("Lácteos y huevos", "máximo 30 en lacteos", True),  # accents don't matter
+        ("Lácteos y huevos", "40 € para leche y yogures", True),  # a food in it
+        ("Despensa", "100 € para limpieza", False),  # not food: the model guessed
+        ("Bebidas", "el presupuesto es 400", False),
+    ],
+)
+def test_a_budget_category_must_be_in_the_users_words(category: str, said: str, ok: bool) -> None:
+    assert said_category(category, said) is ok
+
+
+def test_spending_categories_are_the_ones_the_tool_accepts() -> None:
+    assert list(get_args(Spending)) == list(SPENDING)
+
+
+def test_a_category_budget_shows_next_to_its_spending() -> None:
+    text = format_status(
+        status(by_category={"Bebidas": 35.0}, category_budgets={"Bebidas": 30.0, "Despensa": 20.0})
+    )
+    assert text.endswith("\nEn qué: Bebidas 35,00 € de 30,00 € ⚠️ · Despensa 0,00 € de 20,00 €.")

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from homeops.db import Budget, Expense, Household
 from homeops.tools.finance import MONTHS, SetBudgetArgs, budget_status, cart_warning, set_budget
 from homeops.tools.pantry import household_today
+from homeops.tools.report import format_report, monthly_report, report_chart
 
 pytestmark = pytest.mark.db
 
@@ -97,3 +98,38 @@ def test_status_adds_up_each_category_over_the_month(session: Session, hid: int)
     s = budget_status(session, hid, today=date(2026, 11, 10))
 
     assert s.by_category == {"Bebidas": 9.5, "Otros": 6.0}
+
+
+def test_a_category_budget_is_its_own_row(session: Session, hid: int) -> None:
+    set_budget(session, hid, SetBudgetArgs(amount=400))
+    set_budget(session, hid, SetBudgetArgs(amount=50, category="Bebidas"))
+    s = set_budget(session, hid, SetBudgetArgs(amount=60, category="Bebidas"))
+
+    assert (s.budget, s.category_budgets) == (400.0, {"Bebidas": 60.0})
+
+
+def test_the_report_compares_with_the_month_before(session: Session, hid: int) -> None:
+    today = household_today(session, hid)
+    month = today.replace(day=1)
+    before = (month - timedelta(days=1)).replace(day=1)
+    spend(session, hid, "30.00", month, Bebidas="10.00", Otros="20.00")
+    spend(session, hid, "15.00", month, Bebidas="15.00")
+    spend(session, hid, "60.00", before, Otros="60.00")
+    session.add(Budget(household_id=hid, month=month, amount=Decimal(100)))
+    session.add(Budget(household_id=hid, month=month, category="Bebidas", amount=Decimal(20)))
+
+    r = monthly_report(session, hid)
+
+    assert (r.receipts, r.status.spent, r.previous, r.so_far) == (2, 45.0, 60.0, True)
+    text = format_report(r)
+    assert f"Informe de {MONTHS[month.month - 1]} de {month.year} (hasta hoy)" in text
+    assert "Gastado: 45,00 € en 2 tickets." in text
+    assert "Presupuesto: 100,00 €, te quedan 55,00 €." in text
+    assert f"En {MONTHS[before.month - 1]}: 60,00 € (15,00 € menos)." in text
+    assert text.endswith("• Bebidas: 25,00 € (56 %), de 20,00 € ⚠️\n• Otros: 20,00 € (44 %)")
+    chart = report_chart(r)
+    assert chart is not None and chart.startswith(b"\x89PNG")
+
+    empty = monthly_report(session, hid, month=(month.month % 12) + 1)  # next month's name
+    assert format_report(empty).endswith(": no hay tickets guardados.")  # last year's: none
+    assert report_chart(empty) is None

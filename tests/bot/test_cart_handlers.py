@@ -7,7 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from homeops.bot import app, messages
-from homeops.db import Budget, Cart, Household, Unit
+from homeops.db import Budget, Cart, Expense, Household, Unit
+from homeops.tools.finance import MONTHS
 from homeops.tools.pantry import household_today
 from homeops.tools.shopping import CartLine, PendingCart, format_cart
 from tests.bot.test_handlers import CHAT, Harness
@@ -145,3 +146,21 @@ def test_a_failed_cheaper_save_retries_the_cheaper_cart(
     assert "Salmón" not in (bot.chat.sent[1].text or "")
     [buttons] = bot.chat.sent[1].reply_markup.inline_keyboard  # only ✅ / ❌
     assert [b.callback_data for b in buttons] == ["cart_ok:k1", "cart_no:k1"]
+
+
+def test_the_report_command_sends_text_then_a_chart(session: Session) -> None:
+    household = Household(name="Casa", telegram_chat_id=CHAT)
+    session.add(household)
+    session.flush()
+    today = household_today(session, household.id)
+    spent = Expense(household_id=household.id, amount=Decimal(12), spent_on=today)
+    spent.by_category = {"Bebidas": "12.00"}
+    session.add(spent)
+    session.flush()
+    bot, _ = _bot(session)
+
+    bot.send(app.report, args=[MONTHS[today.month - 1]])
+
+    *_, text, chart = bot.chat.sent.values()
+    assert (text.text or "").startswith("📊 Informe de ")
+    assert chart.photo and chart.photo[0].startswith(b"\x89PNG")

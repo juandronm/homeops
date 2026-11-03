@@ -205,7 +205,7 @@ def test_budget_questions_go_to_the_finance_agent(session: Session, hid: int) ->
 
     assert turn.reply.startswith("💶 ")  # written by code, not the model
     assert "de 400,00 €" in turn.reply
-    assert model.bound[-1] == ["set_budget", "get_budget_status"]
+    assert model.bound[-1] == ["set_budget", "get_budget_status", "get_monthly_report"]
     assert session.scalars(select(Budget.amount).where(Budget.household_id == hid)).all() == [
         Decimal("400.00")
     ]
@@ -223,3 +223,36 @@ def test_a_budget_the_user_never_said_is_not_saved(session: Session, hid: int) -
 
     assert turn.reply == "¿Cuánto quieres gastar al mes?"
     assert session.scalars(select(Budget).where(Budget.household_id == hid)).all() == []
+
+
+@pytest.mark.db
+def test_a_category_budget_needs_the_category_in_the_users_words(
+    session: Session, hid: int
+) -> None:
+    model = ScriptedModel.replying(
+        '{"agent": "finance"}', tools(call("set_budget", amount=50, category="Lácteos y huevos"))
+    )
+    turn = _homeops(model, session).chat(THREAD, hid, "Pon 50 € para la leche y los yogures")
+    assert turn.reply.startswith("✅ Lácteos y huevos en ")
+
+    model = ScriptedModel.replying(
+        '{"agent": "finance"}',
+        tools(call("set_budget", amount=100, category="Despensa")),  # «limpieza» is no food
+        "¿Para qué categoría?",
+    )
+    turn = _homeops(model, session).chat(THREAD + "-2", hid, "100 € para limpieza")
+    assert turn.reply == "¿Para qué categoría?"
+
+    # nothing else saved
+    rows = session.execute(select(Budget.category, Budget.amount).where(Budget.household_id == hid))
+    assert [tuple(row) for row in rows] == [("Lácteos y huevos", Decimal("50.00"))]
+
+
+@pytest.mark.db
+def test_the_monthly_report_in_chat_points_to_the_chart(session: Session, hid: int) -> None:
+    model = ScriptedModel.replying('{"agent": "finance"}', tools(call("get_monthly_report")))
+
+    turn = _homeops(model, session).chat(THREAD, hid, "Dame el informe del mes")
+
+    assert turn.reply.startswith("📊 Informe de ")
+    assert "/informe " in turn.reply

@@ -428,7 +428,8 @@ homeops/
   - [x] Each priced receipt line gets the food category the pantry already uses for expiry dates (the shelf-life table's keywords first, `qwen3:8b` only for names it does not know); `SPENDING` (`src/homeops/tools/finance.py`) groups those 42 into 7 spending categories: Fruta y verdura, Carne y pescado, Lácteos y huevos, Pan y bollería, Despensa, Congelados y preparados, Bebidas
   - [x] The rest of what the till charged (cleaning, bags, unpriced or unknown lines) is «Otros»; a discount printed apart is shared out, so the parts always add up to the receipt total (`expenses.by_category`, migration `0006`)
   - [x] «¿cómo voy de presupuesto?» ends with «En qué: Carne y pescado 45,20 € · Fruta y verdura 30,10 € · …», biggest first
-  - [ ] Per-category budgets («50 € para carne»): the table allows them, nothing sets them yet
+  - [x] Per-category budgets: «50 € para carne» → `set_budget(category=…)`, one row per month and category. The category must be in the user's words, by name or by a food in it («40 € para leche» → Lácteos y huevos, via the shelf-life keywords); «100 € para limpieza» is not food, so nothing is saved and the agent asks
+  - [x] Status and report show each category against its budget («Bebidas 35,00 € de 30,00 € ⚠️»). Carts are still checked against the whole-month budget only
 - [x] Budget status + month-end forecast (`src/homeops/tools/finance.py`, Finance agent `src/homeops/agents/finance.py`)
   - [x] «el presupuesto es 400 €», «350 en enero» → `set_budget` (whole month; a month without a year is the next one with that name). The amount must be in the user's words, so the model cannot invent one
   - [x] «¿cómo voy de presupuesto?» → `get_budget_status`: spent this month (confirmed receipts), what is left, and the month-end total at this pace. No forecast before day 7: one big first shop would predict several times the real total
@@ -441,7 +442,9 @@ homeops/
   - [x] Approved carts not yet bought don't count toward spending: carts have no "bought" flag, so a cart later scanned as a receipt would be counted twice
   - [x] A cheaper alternative cart when it goes over: «💡 Sin «Salmón» (9,00 € menos) cabe», with a third button «✅ Aprobar sin esos» (or «sin esos» in chat → `cart_confirm(cheaper=true)`). `lines_to_drop` picks one line if one is enough (the cheapest that is), else the dearest first. Only Mercadona is priced live, so splitting stores or other packs would not save anything yet
   - [x] When even removing products cannot fit (the month is already over), the cart says so and offers no alternative
-- [ ] Monthly report (text + simple chart image)
+- [x] Monthly report (text + simple chart image) (`src/homeops/tools/report.py`)
+  - [x] `/informe` (this month so far) or `/informe octubre` (the latest October): spent, receipts, budget, the month before, each category with its share; then a bar chart drawn with Pillow (no new dependency), red when a category is over its budget, a tick at the budget
+  - [x] In chat («¿cuánto gasté en octubre?», «el informe del mes») → `get_monthly_report`: the same text, pointing to `/informe` for the chart
 
 **Exit:** a cart that would exceed the budget is flagged before approval, with a cheaper alternative cart offered.
 
@@ -533,7 +536,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run pytest                                       # `llm` tests need Ollama, `db` tests Postgres; else skipped
 uv run python -m evals.benchmarks.tool_calling      # tool-calling benchmark (>= 90% to pass)
 uv run python -m evals.benchmarks.inventory_agent   # inventory agent on 36 chat messages (>= 90% to pass)
-uv run python -m evals.benchmarks.routing           # supervisor routing on 53 messages (>= 95% to pass)
+uv run python -m evals.benchmarks.routing           # supervisor routing on 57 messages (>= 95% to pass)
 uv run python -m evals.benchmarks.product_matching  # list item -> Mercadona product, 30 items (>= 90%; needs a synced catalogue)
 uv run python -m evals.benchmarks.model_swap        # text <-> vision swap time
 

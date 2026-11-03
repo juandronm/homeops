@@ -1,7 +1,7 @@
 """Budget tools: set a month's spending limit, and how the month is going.
 
-Plain arithmetic over `expenses` (confirmed receipts) and `budgets`. Only the
-whole-month budget for now; spending is also split per category (`split_by_category`).
+Plain arithmetic over `expenses` (confirmed receipts) and `budgets`: a budget for
+the whole month, and optional ones per spending category (`split_by_category`).
 """
 
 import calendar
@@ -11,7 +11,7 @@ from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from homeops.db.models import Budget, Expense
@@ -29,7 +29,11 @@ CENT = Decimal("0.01")
 # Spending categories, grouping the shelf-life table's food categories. Each receipt line
 # gets its food category the way the pantry does (`estimate_expiry`: the table's keywords
 # first, the model only for names the table does not know)
-SPENDING = {
+Spending = Literal[
+    "Fruta y verdura", "Carne y pescado", "Lácteos y huevos", "Pan y bollería", "Despensa",
+    "Congelados y preparados", "Bebidas",
+]  # fmt: skip
+SPENDING: dict[str, tuple[str, ...]] = {
     "Fruta y verdura": (
         "fruta", "frutos_rojos", "verdura", "verdura_hoja", "hierbas", "tuberculos",
     ),
@@ -51,7 +55,7 @@ SPENDING = {
 }  # fmt: skip
 # Non-food (cleaning, bags), food nobody could place, and lines without a price
 OTHER = "Otros"
-_SPENDING_OF = {food: name for name, foods in SPENDING.items() for food in foods}
+SPENDING_OF = {food: name for name, foods in SPENDING.items() for food in foods}
 
 
 def split_by_category(
@@ -64,7 +68,7 @@ def split_by_category(
     parts: dict[str, Decimal] = {}
     for food, total in lines:
         if total > 0:
-            name = _SPENDING_OF.get(food or "", OTHER)
+            name = SPENDING_OF.get(food or "", OTHER)
             parts[name] = parts.get(name, Decimal(0)) + total
     priced = sum(parts.values(), Decimal(0))
     if priced > amount:  # discounts printed apart from the lines: share them out
@@ -77,11 +81,15 @@ def split_by_category(
 
 
 class SetBudgetArgs(BaseModel):
-    """Set how much the household wants to spend in a month (the whole month)."""
+    """Set how much the household wants to spend in a month: in all, or on one kind of food."""
 
     amount: float = Field(gt=0, le=100_000, description="Euros, as the user said it")
     month: int | None = Field(
         default=None, ge=1, le=12, description="1-12, only if the user named a month"
+    )
+    category: Spending | None = Field(
+        default=None,
+        description="Only for a limit on one kind of food («50 € para carne»); else omit",
     )
 
 
@@ -98,6 +106,7 @@ class BudgetStatus(BaseModel):
     forecast: float | None = Field(description="Month-end total at this pace; None: too early")
     days_left: int
     by_category: dict[str, float] = Field(default_factory=dict, description="Spent per category")
+    category_budgets: dict[str, float] = Field(default_factory=dict)
 
 
 def _month_start(today: date, month: int | None) -> date:
@@ -113,11 +122,15 @@ def set_budget(session: Session, household_id: int, args: SetBudgetArgs) -> Budg
     amount = Decimal(str(args.amount)).quantize(Decimal("0.01"))
     budget = session.scalar(
         select(Budget).where(
-            Budget.household_id == household_id, Budget.month == month, Budget.category.is_(None)
+            Budget.household_id == household_id,
+            Budget.month == month,
+            Budget.category.is_not_distinct_from(args.category),
         )
     )
     if budget is None:
-        session.add(Budget(household_id=household_id, month=month, amount=amount))
+        session.add(
+            Budget(household_id=household_id, month=month, category=args.category, amount=amount)
+        )
     else:
         budget.amount = amount
     session.flush()
@@ -131,11 +144,7 @@ def budget_status(
     month = month or today.replace(day=1)
     days = calendar.monthrange(month.year, month.month)[1]
     end = month.replace(day=days)
-    in_month = (
-        Expense.household_id == household_id,
-        Expense.spent_on >= month,
-        Expense.spent_on <= end,
-    )
+    in_month = in_month_of(household_id, month)
     spent: Decimal = session.scalar(select(func.sum(Expense.amount)).where(*in_month)) or Decimal(0)
     # shortcut: sums the month's receipts in Python, fine for one household's few dozen;
     # use jsonb_each_text in SQL if months get thousands of receipts.
@@ -143,11 +152,15 @@ def budget_status(
     for parts in session.scalars(select(Expense.by_category).where(*in_month)):
         for name, euros in parts.items():
             by_category[name] = by_category.get(name, Decimal(0)) + Decimal(euros)
-    limit = session.scalar(
-        select(Budget.amount).where(
-            Budget.household_id == household_id, Budget.month == month, Budget.category.is_(None)
+    budgets: dict[str | None, Decimal] = {
+        category: amount
+        for category, amount in session.execute(
+            select(Budget.category, Budget.amount).where(
+                Budget.household_id == household_id, Budget.month == month
+            )
         )
-    )
+    }
+    limit = budgets.pop(None, None)
     current = month == today.replace(day=1)
     forecast: Decimal | None = None
     if current and today.day >= FORECAST_FROM_DAY:
@@ -169,6 +182,17 @@ def budget_status(
         forecast=float(forecast) if forecast is not None else None,
         days_left=(end - today).days if current else 0,
         by_category={name: float(euros) for name, euros in by_category.items()},
+        category_budgets={name: float(euros) for name, euros in budgets.items() if name},
+    )
+
+
+def in_month_of(household_id: int, month: date) -> tuple[ColumnElement[bool], ...]:
+    """The filter for one household's receipts of the month that starts on `month`."""
+    end = month.replace(day=calendar.monthrange(month.year, month.month)[1])
+    return (
+        Expense.household_id == household_id,
+        Expense.spent_on >= month,
+        Expense.spent_on <= end,
     )
 
 
@@ -195,11 +219,24 @@ def cart_warning(session: Session, household_id: int, total: Decimal) -> tuple[s
 def format_status(s: BudgetStatus) -> str:
     """The reply, as code writes it: money is not left to the model's retelling."""
     text = _format_totals(s)
-    if not s.by_category:
+    rows = category_rows(s)
+    if not rows:
         return text
-    biggest = sorted(s.by_category.items(), key=lambda part: -part[1])
-    parts = " · ".join(f"{name} {format_euros(euros)} €" for name, euros in biggest)
-    return f"{text}\nEn qué: {parts}."
+    return f"{text}\nEn qué: {' · '.join(format_row(*row) for row in rows)}."
+
+
+def category_rows(s: BudgetStatus) -> list[tuple[str, float, float | None]]:
+    """(category, spent, its budget or None), biggest first; a budget with nothing spent too."""
+    names = s.by_category.keys() | s.category_budgets.keys()
+    rows = [(name, s.by_category.get(name, 0.0), s.category_budgets.get(name)) for name in names]
+    return sorted(rows, key=lambda row: (-row[1], row[0]))
+
+
+def format_row(name: str, spent: float, budget: float | None) -> str:
+    text = f"{name} {format_euros(spent)} €"
+    if budget is None:
+        return text
+    return f"{text} de {format_euros(budget)} €" + (" ⚠️" if spent > budget else "")
 
 
 def _format_totals(s: BudgetStatus) -> str:

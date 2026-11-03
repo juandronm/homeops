@@ -18,6 +18,7 @@ HELP = (
     "«compré 1 kg de manzanas», «¿tengo huevos?», «¿qué caduca esta semana?»\n"
     "/despensa: lo que hay en casa\n"
     "/caduca: lo que caduca en los próximos 7 días (/caduca 3 para 3 días)\n"
+    "/informe: los gastos del mes, con gráfico (/informe octubre para otro mes)\n"
     "/ayuda: este mensaje"
 )
 WELCOME = "👋 ¡Hola! Soy HomeOps, llevo la despensa de casa.\n\n" + HELP
