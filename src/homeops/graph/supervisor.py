@@ -1,6 +1,6 @@
 """HomeOps supervisor: picks the specialist agent for each message.
 
-    user text -> supervisor (route) -> inventory | meals -> reply
+    user text -> supervisor (route) -> inventory | meals | finance -> reply
 
 The supervisor is one small structured-output call (`Route`), not a tool
 loop, so it costs a fraction of a second. It is skipped when the answer is
@@ -23,6 +23,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
+from homeops.agents.finance import FinanceAgent
 from homeops.agents.inventory import Context, InventoryAgent, PendingReceipt, Turn
 from homeops.agents.meals import MealsAgent, load_cart
 from homeops.graph.state import Agent, HouseholdState
@@ -38,7 +39,7 @@ FALLBACK: Agent = "inventory"
 class Route(BaseModel):
     """Which agent handles the user's last message."""
 
-    agent: Agent = Field(description="inventory or meals")
+    agent: Agent = Field(description="inventory, meals or finance")
 
 
 ROUTER = """\
@@ -51,6 +52,9 @@ Pick the agent that should answer the user's LAST message:
   a..."), meal plans and menus, what to cook or eat, recipes, cooking ideas, the shopping
   list for a plan and what it costs ("prepara la compra", "¿cuánto cuesta la lista?").
   Asking what to cook or eat is meals, even when it is "with what I have at home".
+- finance: the monthly budget and money already spent: setting a spending limit
+  ("el presupuesto es 400 €"), "¿cómo voy de presupuesto?", "¿cuánto he gastado este mes?".
+  What a shopping list or cart costs is meals.
 A short follow-up ("la entera", "sí", "2 kg", "¿y mañana?") goes to the agent that
 answered just before: {previous}.{cart}
 Reply with JSON only."""
@@ -82,6 +86,7 @@ class HomeOps:
         model: BaseChatModel,
         inventory: InventoryAgent,
         meals: MealsAgent,
+        finance: FinanceAgent,
         *,
         checkpointer: BaseCheckpointSaver[Any] | None = None,
         history: int = 6,
@@ -89,9 +94,12 @@ class HomeOps:
         self.model = model
         self.inventory = inventory
         self.meals = meals
+        self.finance = finance
         self.history = history
         # the longer agent loop plus the supervisor and the subgraph node
-        self.recursion_limit = max(inventory.recursion_limit, meals.recursion_limit) + 2
+        self.recursion_limit = (
+            max(inventory.recursion_limit, meals.recursion_limit, finance.recursion_limit) + 2
+        )
         self.graph = self._build().compile(checkpointer=checkpointer)
 
     # ------------------------------------------------------------- routing
@@ -127,6 +135,7 @@ class HomeOps:
         graph.add_node("supervisor", supervisor)
         graph.add_node("inventory", self.inventory.graph)
         graph.add_node("meals", self.meals.graph)
+        graph.add_node("finance", self.finance.graph)
         graph.add_edge(START, "supervisor")
         graph.add_conditional_edges("supervisor", pick, list(AGENTS))
         for agent in AGENTS:

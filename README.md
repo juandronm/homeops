@@ -425,7 +425,12 @@ homeops/
   - [x] Approved carts count as planned, not spent: they stay in `carts`, so a cart that is then bought and scanned is never counted twice
   - [x] `budgets`: a limit per month, for the whole month (one only) or per category
 - [ ] Categorisation (rules first, LLM fallback)
-- [ ] Budget status + month-end forecast
+- [x] Budget status + month-end forecast (`src/homeops/tools/finance.py`, Finance agent `src/homeops/agents/finance.py`)
+  - [x] «el presupuesto es 400 €», «350 en enero» → `set_budget` (whole month; a month without a year is the next one with that name). The amount must be in the user's words, so the model cannot invent one
+  - [x] «¿cómo voy de presupuesto?» → `get_budget_status`: spent this month (confirmed receipts), what is left, and the month-end total at this pace. No forecast before day 7: one big first shop would predict several times the real total
+  - [x] Code writes every Finance reply; the model only picks the tool, it never retells amounts
+  - [x] The supervisor routes to `finance`; what a list or cart costs stays with meals
+  - [x] A resent receipt (same amount, store and day) is recognised and not counted twice
 - [ ] Guardrail edge in the graph: every cart goes through Finance before approval
 - [ ] Monthly report (text + simple chart image)
 
@@ -519,7 +524,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run pytest                                       # `llm` tests need Ollama, `db` tests Postgres; else skipped
 uv run python -m evals.benchmarks.tool_calling      # tool-calling benchmark (>= 90% to pass)
 uv run python -m evals.benchmarks.inventory_agent   # inventory agent on 36 chat messages (>= 90% to pass)
-uv run python -m evals.benchmarks.routing           # supervisor routing on 40 messages (>= 95% to pass)
+uv run python -m evals.benchmarks.routing           # supervisor routing on 53 messages (>= 95% to pass)
 uv run python -m evals.benchmarks.product_matching  # list item -> Mercadona product, 30 items (>= 90%; needs a synced catalogue)
 uv run python -m evals.benchmarks.model_swap        # text <-> vision swap time
 

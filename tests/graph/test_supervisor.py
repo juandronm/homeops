@@ -1,6 +1,7 @@
 """The supervisor graph with a scripted model: routing, meals and inventory subgraphs."""
 
 from contextlib import AbstractContextManager
+from decimal import Decimal
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
@@ -8,9 +9,10 @@ from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from homeops.agents.finance import FinanceAgent
 from homeops.agents.inventory import InventoryAgent
 from homeops.agents.meals import MealsAgent
-from homeops.db import MealPlan, Member
+from homeops.db import Budget, MealPlan, Member
 from homeops.graph import HomeOps
 from tests.agents.test_inventory_agent import _receipt, _stock, hid, reuse
 from tests.fake_llm import ScriptedModel, call, tools
@@ -33,6 +35,7 @@ def _homeops(
         model,
         InventoryAgent(model, sessions),
         MealsAgent(model, sessions),
+        FinanceAgent(model, sessions),
         checkpointer=saver or InMemorySaver(),
     )
 
@@ -189,3 +192,34 @@ def test_a_new_plan_is_the_reply(session: Session, hid: int) -> None:
     assert turn.reply.startswith("🥗 Menú del")
     assert "Comida: Lentejas" in turn.reply
     assert len(model.seen) == 3  # router, agent, the plan itself: no retelling
+
+
+@pytest.mark.db
+def test_budget_questions_go_to_the_finance_agent(session: Session, hid: int) -> None:
+    model = ScriptedModel.replying(
+        '{"agent": "finance"}', tools(call("set_budget", amount=400)), "no debería hablar"
+    )
+    homeops = _homeops(model, session)
+
+    turn = homeops.chat(THREAD, hid, "El presupuesto de este mes es 400 €")
+
+    assert turn.reply.startswith("💶 ")  # written by code, not the model
+    assert "de 400,00 €" in turn.reply
+    assert model.bound[-1] == ["set_budget", "get_budget_status"]
+    assert session.scalars(select(Budget.amount).where(Budget.household_id == hid)).all() == [
+        Decimal("400.00")
+    ]
+
+
+@pytest.mark.db
+def test_a_budget_the_user_never_said_is_not_saved(session: Session, hid: int) -> None:
+    model = ScriptedModel.replying(
+        '{"agent": "finance"}',
+        tools(call("set_budget", amount=400)),  # invented: the user gave no amount
+        "¿Cuánto quieres gastar al mes?",
+    )
+
+    turn = _homeops(model, session).chat(THREAD, hid, "Quiero ponerme un presupuesto")
+
+    assert turn.reply == "¿Cuánto quieres gastar al mes?"
+    assert session.scalars(select(Budget).where(Budget.household_id == hid)).all() == []
