@@ -238,6 +238,22 @@ def test_old_buttons_and_double_taps_save_nothing_more(bot: Harness) -> None:
     assert len(bot.stock()) == 2
 
 
+def test_the_same_receipt_again_says_so_and_adds_nothing(bot: Harness) -> None:
+    bot.send(app.receipt_photo, photo=True)
+    bot.send(app.receipt_button, button="add")
+    before = bot.stock()
+
+    bot.send(app.receipt_photo, photo=True)  # resent photo
+    bot.send(app.receipt_button, button="add")
+
+    assert bot.stock() == before
+    assert (bot.chat.last().text or "").endswith(messages.ALREADY_SAVED)
+    notes = [
+        m.text for m in bot.agent.graph.get_state(bot.agent._config(THREAD)).values["messages"]
+    ]
+    assert notes[-1] == messages.ALREADY_SAVED_NOTE
+
+
 def test_cancel_keeps_the_list_and_saves_nothing(bot: Harness) -> None:
     bot.send(app.receipt_photo, photo=True)
     bot.send(app.receipt_button, button="cancel")

@@ -35,6 +35,9 @@ ASK = (
 SAVING = "⏳ Guardando…"
 CANCELLED = "❌ No lo he añadido."
 SAVE_FAILED = "😕 No he podido guardarlo. Pulsa ✅ para intentarlo otra vez."
+ALREADY_SAVED = (
+    "🔁 Este ticket ya estaba guardado (mismo importe, tienda y día). No lo he añadido otra vez."
+)
 REPLACED = "↪️ Sustituido por el ticket nuevo."
 UPDATED_BELOW = "✏️ Corregido: mira la versión nueva más abajo."
 CLOSED_BY_TEXT = "✔️ Resuelto por mensaje."
@@ -47,6 +50,7 @@ NO_REPLY = "Perdona, no te he entendido. ¿Puedes decirlo de otra forma?"
 # Lines added to the agent's conversation so the model knows what the buttons did
 RECEIPT_NOTE = "He leído un ticket de {store} con {count} productos; espero tu confirmación."
 SAVED_NOTE = "He guardado el ticket en la despensa ({count} productos)."
+ALREADY_SAVED_NOTE = "El ticket ya estaba guardado; no he añadido nada."
 CANCELLED_NOTE = "Ticket cancelado; no he guardado nada."
 
 
