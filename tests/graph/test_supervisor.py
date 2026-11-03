@@ -256,3 +256,22 @@ def test_the_monthly_report_in_chat_points_to_the_chart(session: Session, hid: i
 
     assert turn.reply.startswith("📊 Informe de ")
     assert "/informe " in turn.reply
+
+
+@pytest.mark.db
+def test_a_category_budget_can_be_corrected_in_a_follow_up(session: Session, hid: int) -> None:
+    carne = "Carne y pescado"
+    model = ScriptedModel.replying(
+        '{"agent": "finance"}',
+        tools(call("set_budget", amount=50, category=carne)),
+        '{"agent": "finance"}',
+        tools(call("set_budget", amount=60, category=carne)),  # «mejor 60» names no category
+    )
+    homeops = _homeops(model, session)
+
+    homeops.chat(THREAD, hid, "Pon 50 € para carne")
+    turn = homeops.chat(THREAD, hid, "Mejor 60")
+
+    assert turn.reply.startswith(f"✅ {carne} en ")
+    rows = session.execute(select(Budget.category, Budget.amount).where(Budget.household_id == hid))
+    assert [tuple(row) for row in rows] == [(carne, Decimal("60.00"))]  # no whole-month budget
