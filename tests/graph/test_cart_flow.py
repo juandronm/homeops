@@ -179,3 +179,26 @@ def test_an_over_budget_cart_is_flagged_until_it_fits(session: Session, hid: int
 
     approved = homeops.chat(THREAD, hid, "vale, apruébala")
     assert approved.reply.startswith("✅ Compra aprobada: 0,95 €") and "⚠️" not in approved.reply
+
+
+def test_the_cheaper_cart_can_be_approved_in_chat(session: Session, hid: int) -> None:
+    _plan(session, hid)
+    month = household_today(session, hid).replace(day=1)
+    session.add(Budget(household_id=hid, month=month, amount=Decimal("1.00")))
+    model = ScriptedModel.replying(
+        '{"agent": "meals"}',
+        tools(call("price_shopping_list")),
+        '{"agent": "meals"}',
+        tools(call("cart_confirm", cheaper=True)),
+    )
+    homeops = _homeops(model, session)
+
+    priced = homeops.chat(THREAD, hid, "prepara la compra")  # 2,24 € against 1,00 €
+    assert priced.cart_after is not None and priced.cart_after.drop == [1]
+    assert "💡 Sin «Arroz redondo» (1,29 € menos) cabe" in priced.reply
+
+    approved = homeops.chat(THREAD, hid, "apruébala sin esos")
+    assert "cart_confirm(cheaper=true)" in model.seen[-1][0].text  # the model was told how
+    assert approved.reply.startswith("✅ Compra aprobada: 0,95 €") and "⚠️" not in approved.reply
+    saved = session.scalars(select(Cart).where(Cart.household_id == hid)).one()
+    assert [line["name"] for line in saved.lines] == ["Leche entera"]

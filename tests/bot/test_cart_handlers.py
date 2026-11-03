@@ -105,3 +105,20 @@ def test_approving_an_over_budget_cart_says_so(session: Session) -> None:
     assert len(_saved(session)) == 1  # approved anyway: the family decides
     assert "(0,46 € de más)." in carts.notes[0]  # 0,96 € against 0,50 €
     assert (bot.chat.sent[1].text or "").endswith(carts.notes[0])
+
+
+def test_the_cheaper_button_approves_without_the_suggested_lines(session: Session) -> None:
+    bot, carts = _bot(session)
+    assert carts.cart is not None
+    extra = carts.cart.lines[0].model_copy(update={"name": "Salmón", "price": Decimal("9.00")})
+    carts.cart.lines.append(extra)
+    carts.cart.drop = [2]
+    rows = app._cart_buttons(carts.cart).inline_keyboard
+    assert rows[-1][0].callback_data == "cart_cheap:k1"
+
+    bot.send(app.cart_button, button="cart_cheap", key="k1")
+
+    [saved] = _saved(session)
+    assert saved.total == Decimal("0.96") and [line["name"] for line in saved.lines] == [
+        "Leche entera Hacendado"
+    ]

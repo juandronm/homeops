@@ -5,7 +5,7 @@ import pytest
 from homeops.db.models import Unit
 from homeops.optimisation.cart import Offer, optimise
 from homeops.providers.base import StoreProduct
-from homeops.tools.shopping import CartLine, PendingCart, format_cart
+from homeops.tools.shopping import CartLine, PendingCart, format_cart, lines_to_drop
 
 
 def line(item: str, name: str, price: str, store: str = "mercadona") -> CartLine:
@@ -76,3 +76,32 @@ def test_a_note_goes_just_before_the_question() -> None:
         "Ahorras 0,40 € repartiendo la compra.\n\n⚠️ Presupuesto de noviembre: …\n\n"
         "¿La apruebo? Responde «sí», o corrige, p. ej. «quita el 3»."
     )
+
+
+def _cart(*prices: str) -> PendingCart:
+    return PendingCart(key="k", lines=[line(f"p{n}", f"P{n}", p) for n, p in enumerate(prices, 1)])
+
+
+@pytest.mark.parametrize(
+    ("prices", "over", "drop"),
+    [
+        (("5.00", "1.00", "0.60"), "0.50", [3]),  # one line is enough: the cheapest that is
+        (("5.00", "1.00", "0.60"), "5.50", [1, 2]),  # else the dearest first
+        (("5.00", "1.00"), "6.00", []),  # only an empty cart would fit
+        (("5.00", "1.00"), "9.00", []),  # nothing fits: the month is already over
+    ],
+)
+def test_lines_to_drop_to_fit_the_budget(
+    prices: tuple[str, ...], over: str, drop: list[int]
+) -> None:
+    assert lines_to_drop(_cart(*prices), Decimal(over)) == drop
+
+
+def test_the_cheaper_cart_drops_the_suggested_lines() -> None:
+    cart = _cart("5.00", "1.00", "0.60")
+    cart.drop = [1, 3]
+
+    cheaper = cart.cheaper()
+
+    assert [item.name for item in cheaper.lines] == ["P2"] and cheaper.drop == []
+    assert len(cart.lines) == 3  # the pending cart is unchanged, for a retry

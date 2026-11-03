@@ -33,7 +33,6 @@ from homeops.agents.inventory import (
 )
 from homeops.llm.structured import StructuredOutputError
 from homeops.providers.base import PriceProvider
-from homeops.tools.finance import cart_warning
 from homeops.tools.matching import contains, normalise
 from homeops.tools.meals import (
     WEEKDAYS,
@@ -59,6 +58,7 @@ from homeops.tools.shopping import (
     PendingCart,
     PriceShoppingListArgs,
     approve_cart,
+    check_budget,
     format_cart,
     price_shopping_list,
 )
@@ -112,6 +112,9 @@ A cart is waiting for the user's approval. Nothing is saved yet:
 {lines}
 While it waits: "quita el 3" / "quita el ajo" -> cart_remove_line(number=3) / its line number;
 "sí", "vale", "apruébala" -> cart_confirm; "no", "cancélala" -> cart_cancel.
+"""
+CHEAPER = """It goes over the budget. Without lines {numbers} it fits: "sin esos", "la más barata",
+"apruébala sin esos" -> cart_confirm(cheaper=true).
 """
 
 
@@ -172,6 +175,8 @@ class MealsAgent:
             if cart is not None:
                 lines = "\n".join(f"{n}. {line.name}" for n, line in enumerate(cart.lines, 1))
                 system += CART.format(lines=lines or "(no lines)")
+                if cart.drop:
+                    system += CHEAPER.format(numbers=", ".join(map(str, cart.drop)))
             prompt: list[AnyMessage] = [SystemMessage(system)]
             prompt += recent(state["messages"], self.history)
             reply = llm.invoke(prompt)
@@ -242,7 +247,7 @@ class MealsAgent:
                         priced = price_shopping_list(session, hid, self.stores(session), self.model)
                         if isinstance(priced, PendingCart):
                             cart = priced
-                            text = format_cart(cart, note=cart_warning(session, hid, cart.total))
+                            text = format_cart(cart, note=check_budget(session, hid, cart))
                             result = {"status": "cart_shown", "lines": len(priced.lines)}
                         else:
                             result = priced  # no plan, plan over, or nothing to buy
@@ -251,8 +256,10 @@ class MealsAgent:
                         removed = cart.remove(args.number)
                         cart.version += 1
                         result = {"status": "removed", "line": removed.name}
-                        text = format_cart(cart, note=cart_warning(session, hid, cart.total))
+                        text = format_cart(cart, note=check_budget(session, hid, cart))
                     case CartConfirmArgs() if cart is not None:
+                        if args.cheaper and cart.drop:
+                            cart = cart.cheaper()
                         text = approve_cart(session, hid, cart)
                         result, cart = {"status": "saved"}, None
                     case CartCancelArgs():
