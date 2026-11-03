@@ -43,3 +43,11 @@
 {"id": "cart-01", "message": "Quita el ajo", "agent": "meals", "previous": "inventory", "cart": true, "history": [["user", "Prepara la compra"], ["assistant", "🛒 Compra: 10,30 € en Mercadona…"], ["user", "Me he comido 2 yogures"], ["assistant", "Quedan 2 yogures."]]}
 {"id": "cart-02", "message": "Quita el 3", "agent": "meals", "previous": "inventory", "cart": true, "history": [["user", "Prepara la compra"], ["assistant", "🛒 Compra: 10,30 € en Mercadona…"], ["user", "¿Tengo huevos?"], ["assistant", "Sí, tienes 6 huevos."]]}
 {"id": "cart-03", "message": "Me he comido 2 yogures", "agent": "inventory", "previous": "meals", "cart": true, "history": [["user", "Prepara la compra"], ["assistant", "🛒 Compra: 10,30 € en Mercadona…"]]}
+{"id": "fin-01", "message": "¿Cómo voy de presupuesto?", "agent": "finance", "previous": "inventory"}
+{"id": "fin-02", "message": "El presupuesto de este mes es 400 €", "agent": "finance", "previous": "meals"}
+{"id": "fin-03", "message": "¿Cuánto llevo gastado este mes?", "agent": "finance", "previous": "inventory"}
+{"id": "fin-04", "message": "Quiero gastar como mucho 350 euros en diciembre", "agent": "finance", "previous": "inventory"}
+{"id": "fin-05", "message": "¿Me queda dinero para la compra?", "agent": "finance", "previous": "meals"}
+{"id": "fin-06", "message": "Mejor 380", "agent": "finance", "previous": "finance", "history": [["user", "El presupuesto es 400 €"], ["assistant", "💶 Noviembre: llevas 120,00 € de 400,00 €…"]]}
+{"id": "fin-07", "message": "¿Cuánto cuesta la lista de la compra?", "agent": "meals", "previous": "finance"}
+{"id": "fin-08", "message": "He gastado los últimos huevos", "agent": "inventory", "previous": "finance"}

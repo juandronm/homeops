@@ -23,6 +23,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from sqlalchemy.orm import Session
 
 from evals.benchmarks.ollama import save_report
+from homeops.agents.finance import FinanceAgent
 from homeops.agents.inventory import InventoryAgent
 from homeops.agents.meals import MealsAgent
 from homeops.config import get_settings
@@ -92,7 +93,12 @@ def main(argv: list[str] | None = None) -> int:
         cases = [c for c in cases if c["id"].startswith(args.only)]
     model = get_chat_model(args.model, callbacks=[])
     model.invoke("Hola")  # load the model before timing anything
-    homeops = HomeOps(model, InventoryAgent(model, _no_db), MealsAgent(model, _no_db))
+    homeops = HomeOps(
+        model,
+        InventoryAgent(model, _no_db),
+        MealsAgent(model, _no_db),
+        FinanceAgent(model, _no_db),
+    )
 
     print(f"Routing benchmark: {len(cases)} cases, {args.model}")
     results = []

@@ -7,6 +7,7 @@ context, e.g. {"household_id": 1}. The tools change the real pantry.
 
 from typing import Any
 
+from homeops.agents.finance import FinanceAgent
 from homeops.agents.inventory import InventoryAgent
 from homeops.agents.meals import MealsAgent
 from homeops.db import session_scope
@@ -20,7 +21,7 @@ def make_graph() -> Any:
     model = get_chat_model()
     inventory = InventoryAgent(model, session_scope, classify=llm_classifier())
     meals = MealsAgent(model, session_scope, stores=lambda session: [MercadonaProvider(session)])
-    return HomeOps(model, inventory, meals).graph
+    return HomeOps(model, inventory, meals, FinanceAgent(model, session_scope)).graph
 
 
 graph = make_graph()

@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import URL
 from sqlalchemy.orm import Session
 
+from homeops.agents.finance import FinanceAgent
 from homeops.agents.inventory import InventoryAgent
 from homeops.agents.meals import MealsAgent
 from homeops.bot.app import postgres_checkpointer
@@ -47,6 +48,7 @@ def test_supervisor_reads_threads_saved_before_it_existed(db_url: URL, session: 
         model,
         InventoryAgent(model, reuse(session)),
         MealsAgent(model, reuse(session)),
+        FinanceAgent(model, reuse(session)),
         checkpointer=postgres_checkpointer(url),
     )
 
@@ -65,6 +67,7 @@ def test_a_meals_conversation_survives_a_restart(db_url: URL, session: Session, 
             model,
             InventoryAgent(model, reuse(session)),
             MealsAgent(model, reuse(session)),
+            FinanceAgent(model, reuse(session)),
             checkpointer=postgres_checkpointer(url),
         )
 

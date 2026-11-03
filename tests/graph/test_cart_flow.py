@@ -8,6 +8,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from homeops.agents.finance import FinanceAgent
 from homeops.agents.inventory import InventoryAgent
 from homeops.agents.meals import MealsAgent
 from homeops.db import Cart, MealPlan
@@ -45,6 +46,7 @@ def _homeops(model: ScriptedModel, session: Session) -> HomeOps:
         model,
         InventoryAgent(model, sessions),
         MealsAgent(model, sessions, stores=stores),
+        FinanceAgent(model, sessions),
         checkpointer=InMemorySaver(),
     )
 
@@ -101,6 +103,7 @@ def test_without_stores_the_price_tool_is_not_offered(session: Session, hid: int
         model,
         InventoryAgent(model, sessions),
         MealsAgent(model, sessions),
+        FinanceAgent(model, sessions),
         checkpointer=InMemorySaver(),
     )
 

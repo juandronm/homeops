@@ -32,6 +32,7 @@ from telegram.ext import (
     filters,
 )
 
+from homeops.agents.finance import FinanceAgent
 from homeops.agents.inventory import PendingReceipt, Turn, save_receipt
 from homeops.bot import messages as msg
 from homeops.bot.households import household_for
@@ -512,6 +513,7 @@ def main() -> int:
         model,
         InventoryAgent(model, session_scope, classify=classify),
         MealsAgent(model, session_scope, stores=lambda session: [MercadonaProvider(session)]),
+        FinanceAgent(model, session_scope),
         checkpointer=postgres_checkpointer(settings.database_url),
     )
     deps = Deps(

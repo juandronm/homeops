@@ -1,0 +1,62 @@
+from datetime import date
+
+import pytest
+
+from homeops.agents.finance import said_amount
+from homeops.tools.finance import BudgetStatus, _month_start, format_status
+
+
+def status(**fields: object) -> BudgetStatus:
+    base: dict[str, object] = {
+        "status": "on_track",
+        "month": date(2026, 11, 1),
+        "budget": 400.0,
+        "spent": 100.0,
+        "remaining": 300.0,
+        "forecast": 300.0,
+        "days_left": 20,
+    }
+    return BudgetStatus.model_validate(base | fields)
+
+
+def test_on_track_shows_spent_left_and_forecast() -> None:
+    assert format_status(status()) == (
+        "💶 Noviembre: llevas 100,00 € de 400,00 € (te quedan 300,00 €, 20 días). "
+        "A este ritmo acabarás en 300,00 €: dentro del presupuesto."
+    )
+
+
+def test_at_risk_says_by_how_much() -> None:
+    text = format_status(status(status="at_risk", forecast=460.0))
+    assert text.endswith("⚠️ A este ritmo acabarás en 460,00 €, 60,00 € de más.")
+
+
+def test_over_and_too_early_and_no_budget() -> None:
+    over = format_status(status(status="over", spent=423.0, remaining=-23.0))
+    assert over == "💶 Noviembre: llevas 423,00 € de 400,00 €. ⚠️ Te has pasado 23,00 €."
+    early = format_status(status(forecast=None))
+    assert early.endswith("Aún es pronto para prever el final de mes.")
+    none = format_status(status(status="no_budget", budget=None, remaining=None, forecast=None))
+    assert none.startswith("Noviembre: llevas 100,00 € gastados y no hay presupuesto.")
+
+
+def test_a_month_without_a_year_is_the_next_one_with_that_name() -> None:
+    today = date(2026, 11, 3)
+    assert _month_start(today, None) == date(2026, 11, 1)
+    assert _month_start(today, 12) == date(2026, 12, 1)
+    assert _month_start(today, 1) == date(2027, 1, 1)
+
+
+@pytest.mark.parametrize(
+    ("amount", "said", "ok"),
+    [
+        (400, "el presupuesto es 400 €", True),
+        (400.5, "pon 400,50 euros", True),
+        (400.5, "pon 400.50 euros", True),
+        (1000, "quiero gastar 1.000 €", True),
+        (400, "¿cómo voy de presupuesto?", False),  # the model made the number up
+        (350, "el presupuesto es 400 €", False),
+    ],
+)
+def test_the_budget_amount_must_be_in_the_users_words(amount: float, said: str, ok: bool) -> None:
+    assert said_amount(amount, said) is ok

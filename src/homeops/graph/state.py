@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 
-Agent = Literal["inventory", "meals"]
+Agent = Literal["inventory", "meals", "finance"]
 
 
 class HouseholdState(TypedDict):
