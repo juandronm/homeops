@@ -122,3 +122,26 @@ def test_the_cheaper_button_approves_without_the_suggested_lines(session: Sessio
     assert saved.total == Decimal("0.96") and [line["name"] for line in saved.lines] == [
         "Leche entera Hacendado"
     ]
+
+
+def test_a_failed_cheaper_save_retries_the_cheaper_cart(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bot, carts = _bot(session)
+    assert carts.cart is not None
+    extra = carts.cart.lines[0].model_copy(update={"name": "Salmón", "price": Decimal("9.00")})
+    carts.cart.lines.append(extra)
+    carts.cart.drop = [2]
+
+    def broken(*_: object) -> str:
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr(app, "approve_cart", broken)
+    bot.send(app.cart_button, button="cart_cheap", key="k1")
+
+    assert carts.cart is not None and carts.cart.drop == []  # pending again, for the retry
+    # What the user chose, not the salmon they dropped
+    assert [line.name for line in carts.cart.lines] == ["Leche entera Hacendado"]
+    assert "Salmón" not in (bot.chat.sent[1].text or "")
+    [buttons] = bot.chat.sent[1].reply_markup.inline_keyboard  # only ✅ / ❌
+    assert [b.callback_data for b in buttons] == ["cart_ok:k1", "cart_no:k1"]
