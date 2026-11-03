@@ -28,8 +28,10 @@ from homeops.agents.inventory import (
     recent,
     route,
 )
+from homeops.tools.expiry import default_table
 from homeops.tools.finance import (
     MONTHS,
+    SPENDING_OF,
     GetBudgetStatusArgs,
     SetBudgetArgs,
     budget_status,
@@ -37,12 +39,15 @@ from homeops.tools.finance import (
     set_budget,
 )
 from homeops.tools.matching import contains
+from homeops.tools.report import GetMonthlyReportArgs, format_report, monthly_report
+from homeops.vision.draft import format_euros
 
 logger = logging.getLogger(__name__)
 
 FINANCE_TOOLS: dict[str, type[BaseModel]] = {
     "set_budget": SetBudgetArgs,
     "get_budget_status": GetBudgetStatusArgs,
+    "get_monthly_report": GetMonthlyReportArgs,
 }
 
 SYSTEM = """\
@@ -52,9 +57,12 @@ Reply in Spanish, briefly, in plain text without Markdown. Talk to the user as "
 Use the tools, and never guess an amount:
 - the user gives a spending limit ("el presupuesto es 400 €", "quiero gastar 350 en enero")
   -> set_budget with that amount, and the month only if they named one
+- a limit on one kind of food ("50 € para carne", "máximo 30 en bebidas")
+  -> set_budget with that amount and its category
 - "¿cómo voy de presupuesto?", "¿cuánto he gastado?", "¿me queda dinero?" -> get_budget_status
+- "el informe del mes", "¿cuánto gasté en octubre?", "¿en qué se me va el dinero?"
+  -> get_monthly_report, with the month only if they named one
 If the user wants a budget but gives no amount, ask how much.
-Budgets per category and monthly reports are not ready yet.
 """
 
 NO_TOOL_NUDGE = (
@@ -71,6 +79,17 @@ class State(TypedDict):
 def said_month(month: int, said: str) -> bool:
     """A month counts only when the user named it: «350 en enero», not just «350»."""
     return contains(said, MONTHS[month - 1])
+
+
+def said_category(category: str, said: str) -> bool:
+    """«50 € para carne»: the category must be in the user's words, by name or by a food in it.
+
+    The food is found with the shelf-life table's keywords, as receipt lines are («leche»).
+    """
+    if any(contains(said, word) for word in category.split() if word != "y"):
+        return True
+    food = default_table().match(said)
+    return food is not None and SPENDING_OF.get(food.category) == category
 
 
 def said_amount(amount: float, said: str) -> bool:
@@ -145,16 +164,35 @@ class FinanceAgent:
             return _json({"error": "invalid arguments", "problems": problems}), None
         if isinstance(args, SetBudgetArgs) and not said_amount(args.amount, said):
             return _json({"error": "the user did not say that amount; ask how much"}), None
-        if isinstance(args, SetBudgetArgs) and args.month and not said_month(args.month, said):
+        category = args.category if isinstance(args, SetBudgetArgs) else None
+        if category and not said_category(category, said):
+            # Saving it for the whole month instead would be worse: «100 para limpieza»
+            return _json({"error": "the user named no food category; ask which one"}), None
+        if (
+            isinstance(args, SetBudgetArgs | GetMonthlyReportArgs)
+            and args.month
+            and not said_month(args.month, said)
+        ):
             args.month = None  # copied from the prompt's example: the user meant this month
         logger.info("tool %s(%s)", name, raw_args)
         try:
             with self.sessions() as session:
-                if isinstance(args, SetBudgetArgs):
+                if isinstance(args, GetMonthlyReportArgs):
+                    report = monthly_report(session, hid, args.month)
+                elif isinstance(args, SetBudgetArgs):
                     result = set_budget(session, hid, args)
                 else:
                     result = budget_status(session, hid)
         except Exception:
             logger.exception("tool %s failed", name)
             return _json({"error": f"{name} failed and changed nothing; try again"}), None
-        return _json(result.model_dump(mode="json")), format_status(result)
+        if isinstance(args, GetMonthlyReportArgs):
+            month = MONTHS[report.status.month.month - 1]
+            text = f"{format_report(report)}\n\n📈 Con gráfico: /informe {month}"
+            return _json(report.model_dump(mode="json")), text
+        text = format_status(result)
+        if isinstance(args, SetBudgetArgs) and args.category:
+            named = MONTHS[result.month.month - 1]
+            saved = f"✅ {args.category} en {named}: {format_euros(args.amount)} € como máximo."
+            text = f"{saved}\n{text}"
+        return _json(result.model_dump(mode="json")), text

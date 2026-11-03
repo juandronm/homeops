@@ -51,3 +51,7 @@
 {"id": "fin-06", "message": "Mejor 380", "agent": "finance", "previous": "finance", "history": [["user", "El presupuesto es 400 €"], ["assistant", "💶 Noviembre: llevas 120,00 € de 400,00 €…"]]}
 {"id": "fin-07", "message": "¿Cuánto cuesta la lista de la compra?", "agent": "meals", "previous": "finance"}
 {"id": "fin-08", "message": "He gastado los últimos huevos", "agent": "inventory", "previous": "finance"}
+{"id": "fin-09", "message": "Pon 50 € para carne y pescado", "agent": "finance"}
+{"id": "fin-10", "message": "¿Cuánto gasté en octubre?", "agent": "finance"}
+{"id": "fin-11", "message": "Dame el informe del mes", "agent": "finance"}
+{"id": "fin-12", "message": "¿En qué se me va el dinero?", "agent": "finance"}

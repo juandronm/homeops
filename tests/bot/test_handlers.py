@@ -58,6 +58,11 @@ class Message:
     async def reply_text(self, text: str, reply_markup: Any = None) -> "Message":
         return self.chat.add(text, reply_markup)
 
+    async def reply_photo(self, photo: bytes) -> "Message":
+        sent = self.chat.add("")
+        sent.photo = (photo,)
+        return sent
+
     async def edit_text(self, text: str, reply_markup: Any = None) -> None:
         self.text, self.reply_markup = text, reply_markup
 

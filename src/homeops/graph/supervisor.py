@@ -53,7 +53,8 @@ Pick the agent that should answer the user's LAST message:
   list for a plan and what it costs ("prepara la compra", "¿cuánto cuesta la lista?").
   Asking what to cook or eat is meals, even when it is "with what I have at home".
 - finance: the monthly budget and money already spent: setting a spending limit
-  ("el presupuesto es 400 €"), "¿cómo voy de presupuesto?", "¿cuánto he gastado este mes?".
+  ("el presupuesto es 400 €", "50 € para carne"), "¿cómo voy de presupuesto?",
+  "¿cuánto he gastado este mes?", the monthly report ("¿cuánto gasté en octubre?").
   What a shopping list or cart costs is meals.
 A short follow-up ("la entera", "sí", "2 kg", "¿y mañana?") goes to the agent that
 answered just before: {previous}.{cart}
