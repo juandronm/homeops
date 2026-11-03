@@ -45,9 +45,8 @@ from homeops.tools.pantry import (
     list_pantry,
 )
 from homeops.tools.shopping import CANCELLED as CART_CANCELLED
-from homeops.tools.shopping import SAVED as CART_SAVED
-from homeops.tools.shopping import PendingCart, format_cart, save_cart
-from homeops.vision.draft import ReceiptDraft, format_euros
+from homeops.tools.shopping import PendingCart, approve_cart, format_cart
+from homeops.vision.draft import ReceiptDraft
 from homeops.vision.receipt import ReceiptParse
 
 logger = logging.getLogger(__name__)
@@ -402,18 +401,17 @@ async def _finish_cart(update: Update, context: Context, cart: PendingCart, *, s
         return
     hid = await _household(update, context)
 
-    def store() -> None:
+    def store() -> str:
         with deps.sessions() as session:
-            save_cart(session, hid, cart)
+            return approve_cart(session, hid, cart)
 
     try:
-        await asyncio.to_thread(store)
+        saved = await asyncio.to_thread(store)
     except Exception:
         logger.exception("could not save cart")
         await asyncio.to_thread(carts.set_cart, thread, cart)  # let the user retry
         await show(format_cart(cart, msg.CART_SAVE_FAILED), _cart_buttons(cart.key))
         return
-    saved = CART_SAVED.format(total=format_euros(float(cart.total)))
     await show(format_cart(cart, saved))
     await asyncio.to_thread(carts.set_cart, thread, None, note=saved)
 

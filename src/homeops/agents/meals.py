@@ -33,6 +33,7 @@ from homeops.agents.inventory import (
 )
 from homeops.llm.structured import StructuredOutputError
 from homeops.providers.base import PriceProvider
+from homeops.tools.finance import cart_warning
 from homeops.tools.matching import contains, normalise
 from homeops.tools.meals import (
     WEEKDAYS,
@@ -52,17 +53,15 @@ from homeops.tools.members import (
 from homeops.tools.pantry import household_today
 from homeops.tools.shopping import (
     CANCELLED,
-    SAVED,
     CartCancelArgs,
     CartConfirmArgs,
     CartRemoveLineArgs,
     PendingCart,
     PriceShoppingListArgs,
+    approve_cart,
     format_cart,
     price_shopping_list,
-    save_cart,
 )
-from homeops.vision.draft import format_euros
 
 logger = logging.getLogger(__name__)
 
@@ -242,7 +241,8 @@ class MealsAgent:
                         assert self.stores is not None  # only offered when stores are set
                         priced = price_shopping_list(session, hid, self.stores(session), self.model)
                         if isinstance(priced, PendingCart):
-                            cart, text = priced, format_cart(priced)
+                            cart = priced
+                            text = format_cart(cart, note=cart_warning(session, hid, cart.total))
                             result = {"status": "cart_shown", "lines": len(priced.lines)}
                         else:
                             result = priced  # no plan, plan over, or nothing to buy
@@ -251,10 +251,9 @@ class MealsAgent:
                         removed = cart.remove(args.number)
                         cart.version += 1
                         result = {"status": "removed", "line": removed.name}
-                        text = format_cart(cart)
+                        text = format_cart(cart, note=cart_warning(session, hid, cart.total))
                     case CartConfirmArgs() if cart is not None:
-                        save_cart(session, hid, cart)
-                        text = SAVED.format(total=format_euros(float(cart.total)))
+                        text = approve_cart(session, hid, cart)
                         result, cart = {"status": "saved"}, None
                     case CartCancelArgs():
                         result, text, cart = {"status": "cancelled"}, CANCELLED, None

@@ -7,9 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from homeops.bot import app, messages
-from homeops.db import Cart, Unit
+from homeops.db import Budget, Cart, Household, Unit
+from homeops.tools.pantry import household_today
 from homeops.tools.shopping import CartLine, PendingCart, format_cart
-from tests.bot.test_handlers import Harness
+from tests.bot.test_handlers import CHAT, Harness
 
 pytestmark = pytest.mark.db
 
@@ -89,3 +90,18 @@ def test_a_button_from_an_older_cart_does_nothing(session: Session) -> None:
 def test_the_summary_is_what_the_buttons_approve() -> None:
     cart = PendingCart(key="k", lines=[])
     assert "No queda nada en la compra." in format_cart(cart)
+
+
+def test_approving_an_over_budget_cart_says_so(session: Session) -> None:
+    household = Household(name="Casa", telegram_chat_id=CHAT)
+    session.add(household)
+    session.flush()
+    month = household_today(session, household.id).replace(day=1)
+    session.add(Budget(household_id=household.id, month=month, amount=Decimal("0.50")))
+    bot, carts = _bot(session)
+
+    bot.send(app.cart_button, button="cart_ok", key="k1")
+
+    assert len(_saved(session)) == 1  # approved anyway: the family decides
+    assert "(0,46 € de más)." in carts.notes[0]  # 0,96 € against 0,50 €
+    assert (bot.chat.sent[1].text or "").endswith(carts.notes[0])

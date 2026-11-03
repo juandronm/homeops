@@ -68,3 +68,11 @@ def test_build_keeps_the_optimiser_choice_and_only_a_real_saving() -> None:
     assert [(item.store, item.price) for item in pending.lines] == [("a", Decimal("0.90"))]
     assert pending.savings is None  # one store is already the best: nothing to boast
     assert len(pending.key) == 8
+
+
+def test_a_note_goes_just_before_the_question() -> None:
+    text = format_cart(CART, note="⚠️ Presupuesto de noviembre: …")
+    assert text.endswith(
+        "Ahorras 0,40 € repartiendo la compra.\n\n⚠️ Presupuesto de noviembre: …\n\n"
+        "¿La apruebo? Responde «sí», o corrige, p. ej. «quita el 3»."
+    )

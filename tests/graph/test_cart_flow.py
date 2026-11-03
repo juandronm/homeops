@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from homeops.agents.finance import FinanceAgent
 from homeops.agents.inventory import InventoryAgent
 from homeops.agents.meals import MealsAgent
-from homeops.db import Cart, MealPlan
+from homeops.db import Budget, Cart, MealPlan
 from homeops.graph import HomeOps
 from homeops.providers import MockPriceProvider
 from homeops.tools.pantry import household_today
@@ -154,3 +154,28 @@ def test_a_failing_tool_after_approving_does_not_save_the_cart_twice(
     assert turn.reply.startswith("✅ Compra aprobada")
     assert homeops.pending_cart(THREAD) is None  # a later «sí» cannot save it again
     assert len(session.scalars(select(Cart)).all()) == 1
+
+
+def test_an_over_budget_cart_is_flagged_until_it_fits(session: Session, hid: int) -> None:
+    _plan(session, hid)
+    month = household_today(session, hid).replace(day=1)
+    session.add(Budget(household_id=hid, month=month, amount=Decimal("1.00")))
+    model = ScriptedModel.replying(
+        '{"agent": "meals"}',
+        tools(call("price_shopping_list")),
+        '{"agent": "meals"}',
+        tools(call("cart_remove_line", number=1)),
+        '{"agent": "meals"}',
+        tools(call("cart_confirm")),
+    )
+    homeops = _homeops(model, session)
+
+    priced = homeops.chat(THREAD, hid, "prepara la compra")  # 2,24 € against 1,00 €
+    assert "con esta compra llevarías 2,24 € de 1,00 € (1,24 € de más)." in priced.reply
+    assert priced.reply.endswith("«quita el 3».")  # still asks: a warning, not a block
+
+    fixed = homeops.chat(THREAD, hid, "quita el 1")  # 0,95 € now fits
+    assert "⚠️" not in fixed.reply
+
+    approved = homeops.chat(THREAD, hid, "vale, apruébala")
+    assert approved.reply.startswith("✅ Compra aprobada: 0,95 €") and "⚠️" not in approved.reply
