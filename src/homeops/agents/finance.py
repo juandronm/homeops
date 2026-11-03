@@ -23,16 +23,20 @@ from homeops.agents.inventory import (
     _json,
     _last_user_text,
     _needs_tool,
+    after_tools,
     openai_tools,
     recent,
+    route,
 )
 from homeops.tools.finance import (
+    MONTHS,
     GetBudgetStatusArgs,
     SetBudgetArgs,
     budget_status,
     format_status,
     set_budget,
 )
+from homeops.tools.matching import contains
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +66,11 @@ NO_TOOL_NUDGE = (
 
 class State(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
+
+
+def said_month(month: int, said: str) -> bool:
+    """A month counts only when the user named it: «350 en enero», not just «350»."""
+    return contains(said, MONTHS[month - 1])
 
 
 def said_amount(amount: float, said: str) -> bool:
@@ -114,13 +123,6 @@ class FinanceAgent:
                 results.append(AIMessage(shown))  # the reply, as code wrote it; ends the turn
             return {"messages": results}
 
-        def route(state: State) -> str:
-            last = state["messages"][-1] if state["messages"] else None
-            return "tools" if isinstance(last, AIMessage) and last.tool_calls else END
-
-        def after_tools(state: State) -> str:
-            return END if isinstance(state["messages"][-1], AIMessage) else "agent"
-
         graph = StateGraph(State, context_schema=Context)
         graph.add_node("agent", agent)
         graph.add_node("tools", tools)
@@ -143,6 +145,8 @@ class FinanceAgent:
             return _json({"error": "invalid arguments", "problems": problems}), None
         if isinstance(args, SetBudgetArgs) and not said_amount(args.amount, said):
             return _json({"error": "the user did not say that amount; ask how much"}), None
+        if isinstance(args, SetBudgetArgs) and args.month and not said_month(args.month, said):
+            args.month = None  # copied from the prompt's example: the user meant this month
         logger.info("tool %s(%s)", name, raw_args)
         try:
             with self.sessions() as session:
