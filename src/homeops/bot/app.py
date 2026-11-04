@@ -96,6 +96,11 @@ class Deps:
     carts: Carts | None = None  # None: no shopping carts (tests of the inventory agent alone)
     # One receipt at a time: two photos at once would fight over the GPU
     vision_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # Handlers already run one at a time; this also keeps the scheduled jobs (bot/jobs.py)
+    # out of the conversation while a handler uses it, and the reverse: two turns saved at
+    # once would drop one (a cart proposed on Sunday lost to «me he comido 2 yogures»).
+    # shortcut: one lock for every chat, fine for one household; one per thread for more.
+    chat_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 def _deps(context: Context) -> Deps:
@@ -109,8 +114,10 @@ def members_only(handler: Handler) -> Handler:
     @wraps(handler)
     async def guarded(update: Update, context: Context) -> None:
         user = update.effective_user
-        if user is not None and user.id in _deps(context).allowed_users:
-            await handler(update, context)
+        deps = _deps(context)
+        if user is not None and user.id in deps.allowed_users:
+            async with deps.chat_lock:
+                await handler(update, context)
             return
         logger.warning("ignored update from user %s", user.id if user else None)
         if update.callback_query is not None:
@@ -210,10 +217,14 @@ async def _reply_long(update: Update, text: str) -> None:
 # ------------------------------------------------------------------ receipts
 
 
-def _thread(update: Update) -> str:
+def thread_for(chat_id: int) -> str:
     """One agent conversation per Telegram chat."""
+    return f"telegram:{chat_id}"
+
+
+def _thread(update: Update) -> str:
     assert update.effective_chat is not None
-    return f"telegram:{update.effective_chat.id}"
+    return thread_for(update.effective_chat.id)
 
 
 def _buttons(key: str) -> InlineKeyboardMarkup:

@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from homeops.bot import messages as msg
-from homeops.bot.app import Context, Deps, _cart_buttons, _deps
+from homeops.bot.app import Context, Deps, _cart_buttons, _deps, thread_for
 from homeops.db.models import Household
 from homeops.tools.finance import budget_status, format_status
 from homeops.tools.pantry import GetExpiringArgs, get_expiring
@@ -30,6 +30,10 @@ logger = logging.getLogger(__name__)
 # schedule per Household.timezone if homes in other timezones appear.
 TZ = ZoneInfo("Europe/Madrid")
 EXPIRY_DAYS = 2
+STALE_DAYS = 3  # food expired longer ago than this is not repeated every morning
+# A run missed while the laptop slept still goes out on waking, up to this late
+# (APScheduler's default is 1 second); several missed runs are sent once.
+LATE_OK = {"misfire_grace_time": 3 * 3600}
 SUNDAY = 0  # python-telegram-bot counts 0-6 from Sunday
 PLAN_ASK = "planifica la semana"
 CART_ASK = "prepara la compra"
@@ -56,8 +60,9 @@ async def expiry_alert(context: Context) -> None:
     def texts() -> list[tuple[int, str]]:
         with deps.sessions() as session:
             found = [
-                (chat, get_expiring(session, hid, GetExpiringArgs(days=EXPIRY_DAYS)))
+                (chat, [i for i in items if (i.days_left or 0) >= -STALE_DAYS])
                 for hid, chat in _homes(session)
+                for items in [get_expiring(session, hid, GetExpiringArgs(days=EXPIRY_DAYS))]
             ]
             return [
                 (chat, msg.format_expiring(items, EXPIRY_DAYS)) for chat, items in found if items
@@ -92,13 +97,14 @@ async def sunday_plan(context: Context) -> None:
 
     for hid, chat in await asyncio.to_thread(homes):
         try:
-            await _propose(context, deps, hid, chat)
+            async with deps.chat_lock:  # messages that arrive meanwhile wait (see Deps)
+                await _propose(context, deps, hid, chat)
         except Exception:  # one household failing (Ollama off) must not stop the others
             logger.exception("sunday plan failed for household %s", hid)
 
 
 async def _propose(context: Context, deps: Deps, hid: int, chat: int) -> None:
-    thread = f"telegram:{chat}"  # the chat's own conversation, as in app._thread
+    thread = thread_for(chat)
     busy = await asyncio.to_thread(deps.agent.pending, thread) is not None
     if not busy and deps.carts is not None:
         busy = await asyncio.to_thread(deps.carts.pending_cart, thread) is not None
@@ -120,6 +126,9 @@ async def _propose(context: Context, deps: Deps, hid: int, chat: int) -> None:
 def schedule(app: Any) -> None:
     jobs = app.job_queue
     assert jobs is not None, "install python-telegram-bot[job-queue]"
-    jobs.run_daily(expiry_alert, time(9, 0, tzinfo=TZ), name="expiry_alert")
-    jobs.run_daily(sunday_plan, time(10, 0, tzinfo=TZ), days=(SUNDAY,), name="sunday_plan")
-    jobs.run_daily(budget_digest, time(20, 0, tzinfo=TZ), days=(SUNDAY,), name="budget_digest")
+    for job, at, days in [
+        (expiry_alert, time(9, 0, tzinfo=TZ), tuple(range(7))),
+        (sunday_plan, time(10, 0, tzinfo=TZ), (SUNDAY,)),
+        (budget_digest, time(20, 0, tzinfo=TZ), (SUNDAY,)),
+    ]:
+        jobs.run_daily(job, at, days=days, name=job.__name__, job_kwargs=LATE_OK)

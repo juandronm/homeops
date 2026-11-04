@@ -34,3 +34,5 @@ def test_three_jobs_are_scheduled() -> None:
     assert bot.job_queue is not None
     names = {j.name for j in bot.job_queue.scheduler.get_jobs()}
     assert names == {"expiry_alert", "sunday_plan", "budget_digest"}
+    # a run missed while the laptop slept still goes out when it wakes
+    assert {j.misfire_grace_time for j in bot.job_queue.scheduler.get_jobs()} == {3 * 3600}

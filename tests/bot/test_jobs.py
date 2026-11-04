@@ -74,7 +74,7 @@ def test_expiry_alert_only_when_something_expires(session: Session, hid: int) ->
     assert _run(session, jobs.expiry_alert).texts() == []
 
     today = household_today(session, hid)
-    for name, days in [("Yogur", 1), ("Arroz", 90)]:
+    for name, days in [("Yogur", 1), ("Arroz", 90), ("Leche", -1), ("Queso olvidado", -10)]:
         session.add(
             PantryItem(
                 household_id=hid,
@@ -87,7 +87,8 @@ def test_expiry_alert_only_when_something_expires(session: Session, hid: int) ->
     session.flush()
 
     [text] = _run(session, jobs.expiry_alert).texts()
-    assert "Yogur" in text and "Arroz" not in text
+    assert "Yogur" in text and "Leche" in text  # just expired still worth saying
+    assert "Arroz" not in text and "Queso" not in text  # long gone: not every morning
 
 
 def test_budget_digest_skipped_until_there_is_something_to_say(session: Session, hid: int) -> None:
