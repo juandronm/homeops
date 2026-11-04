@@ -11,6 +11,7 @@ buttons and «sí» / «no» work as if the family had asked.
 
 import asyncio
 import logging
+import os
 from datetime import time
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -132,3 +133,5 @@ def schedule(app: Any) -> None:
         (budget_digest, time(20, 0, tzinfo=TZ), (SUNDAY,)),
     ]:
         jobs.run_daily(job, at, days=days, name=job.__name__, job_kwargs=LATE_OK)
+        if os.environ.get("HOMEOPS_JOBS_NOW"):  # try them out: all three 10 s after start
+            jobs.run_once(job, 10, name=f"{job.__name__}_now")
