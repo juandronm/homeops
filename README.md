@@ -450,7 +450,14 @@ homeops/
 
 ### Phase 5 — Proactivity & multi-member households (week 9)
 
-- [ ] Scheduler jobs: daily expiry alert, Sunday meal-plan proposal, weekly budget digest, low-stock reminders
+- [ ] Scheduler jobs (`src/homeops/bot/jobs.py`): python-telegram-bot's JobQueue (APScheduler underneath) inside the running bot, Europe/Madrid time
+  - [x] Daily 09:00 expiry alert: what expires in the next 2 days, or expired in the last 3 (older is not repeated every morning); nothing sent when nothing does
+  - [x] Sunday 10:00 meal-plan proposal: asks HomeOps «planifica la semana» then «prepara la compra» in the household's chat, so the cart arrives with ✅ / ❌ like one asked for. Skipped while a receipt or cart is still waiting for an answer
+  - [x] Sunday 20:00 budget digest: the month's status (`format_status`), skipped with no budget and no receipts
+  - [ ] Low-stock reminders: need usage rates, not tracked yet
+  - [x] A run missed while the laptop slept goes out on waking (up to 3 h late, once)
+  - [x] While the Sunday plan is being made, messages wait for it, so the two can't overwrite each other's saved conversation
+  - [ ] Catch-up of runs missed while the bot was not running (jobs are in memory)
 - [ ] Multiple members per household (Telegram group support), per-member preferences
 - [ ] Quiet hours and notification settings
 
