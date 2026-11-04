@@ -48,6 +48,10 @@ CART_SAVE_FAILED = "😕 No he podido guardar la compra. Pulsa ✅ para intentar
 AGENT_FAILED = "😕 Ahora mismo no puedo responder. ¿Está Ollama encendido? Prueba en un momento."
 NO_REPLY = "Perdona, no te he entendido. ¿Puedes decirlo de otra forma?"
 
+# Proactive messages (bot/jobs.py)
+SUNDAY_PLAN = "☀️ ¡Buen domingo! Os propongo el menú de la semana:"
+WEEKLY_DIGEST = "📊 Resumen de la semana"
+
 # Lines added to the agent's conversation so the model knows what the buttons did
 RECEIPT_NOTE = "He leído un ticket de {store} con {count} productos; espero tu confirmación."
 SAVED_NOTE = "He guardado el ticket en la despensa ({count} productos)."

@@ -6,7 +6,7 @@ from typing import Any
 from telegram import Chat, Message, Update, User
 from telegram.ext import MessageHandler
 
-from homeops.bot import app
+from homeops.bot import app, jobs
 
 
 def _update(*, edited: bool) -> Update:
@@ -25,3 +25,12 @@ def test_edited_messages_do_not_run_again() -> None:
 
     assert text.check_update(_update(edited=False))
     assert not text.check_update(_update(edited=True))
+
+
+def test_three_jobs_are_scheduled() -> None:
+    deps: Any = None
+    bot = app.build_app("123:abc", deps)
+    jobs.schedule(bot)
+    assert bot.job_queue is not None
+    names = {j.name for j in bot.job_queue.scheduler.get_jobs()}
+    assert names == {"expiry_alert", "sunday_plan", "budget_digest"}

@@ -562,6 +562,9 @@ def main() -> int:
         carts=agent,
     )
     app = build_app(settings.telegram_bot_token.get_secret_value(), deps)
+    from homeops.bot.jobs import schedule  # here: jobs.py imports this module
+
+    schedule(app)
     print(f"HomeOps bot running for {len(deps.allowed_users)} user(s). Ctrl+C to stop.")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
     return 0
