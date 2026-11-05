@@ -4,6 +4,8 @@
 - Sunday 10:00: a meal plan for the week and its priced cart, with ✅ / ❌
 - Sunday 20:00: how the month's budget is going
 
+A run missed while the bot was off goes out when it starts, up to 3 h late (`catch_up`).
+
 They run inside the bot (python-telegram-bot's JobQueue, APScheduler underneath) and
 write to the household's chat, in the same conversation as its messages, so the cart's
 buttons and «sí» / «no» work as if the family had asked.
@@ -11,7 +13,9 @@ buttons and «sí» / «no» work as if the family had asked.
 
 import asyncio
 import logging
-from datetime import time
+from collections.abc import Awaitable, Callable
+from datetime import date, datetime, time, timedelta
+from functools import partial
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -21,7 +25,7 @@ from sqlalchemy.orm import Session
 from homeops.bot import messages as msg
 from homeops.bot.app import Context, Deps, _cart_buttons, _deps, thread_for
 from homeops.config import get_settings
-from homeops.db.models import Household
+from homeops.db.models import Household, JobRun
 from homeops.tools.finance import budget_status, format_status
 from homeops.tools.pantry import GetExpiringArgs, get_expiring
 
@@ -34,7 +38,8 @@ EXPIRY_DAYS = 2
 STALE_DAYS = 3  # food expired longer ago than this is not repeated every morning
 # A run missed while the laptop slept still goes out on waking, up to this late
 # (APScheduler's default is 1 second); several missed runs are sent once.
-LATE_OK = {"misfire_grace_time": 3 * 3600}
+LATE = timedelta(hours=3)
+LATE_OK = {"misfire_grace_time": int(LATE.total_seconds())}
 SUNDAY = 0  # python-telegram-bot counts 0-6 from Sunday
 PLAN_ASK = "planifica la semana"
 CART_ASK = "prepara la compra"
@@ -124,14 +129,68 @@ async def _propose(context: Context, deps: Deps, hid: int, chat: int) -> None:
         await asyncio.to_thread(deps.carts.set_cart, thread, moved)
 
 
+Job = Callable[[Context], Awaitable[None]]
+# (job, time of day, days it runs) for every scheduled job
+JOBS: list[tuple[Job, time, tuple[int, ...]]] = [
+    (expiry_alert, time(9, 0, tzinfo=TZ), tuple(range(7))),
+    (sunday_plan, time(10, 0, tzinfo=TZ), (SUNDAY,)),
+    (budget_digest, time(20, 0, tzinfo=TZ), (SUNDAY,)),
+]
+
+
+def _recorded(job: Job) -> Job:
+    """`job`, then note in `job_runs` that it ran (so a restart won't send it again)."""
+
+    async def run(context: Context) -> None:
+        await job(context)
+        deps = _deps(context)
+
+        def mark() -> None:
+            with deps.sessions() as session:
+                session.merge(JobRun(name=job.__name__, ran_at=datetime.now(TZ)))
+
+        await asyncio.to_thread(mark)
+
+    run.__name__ = job.__name__
+    return run
+
+
+def last_due(at: time, days: tuple[int, ...], now: datetime) -> datetime:
+    """The latest time at or before `now` when a job at `at` on `days` was due."""
+    today = now.astimezone(TZ).date()
+    for back in range(8):
+        day: date = today - timedelta(days=back)
+        due = datetime.combine(day, at)
+        if (day.weekday() + 1) % 7 in days and due <= now:  # PTB counts days from Sunday
+            return due
+    raise ValueError(f"no day in {days}")
+
+
+async def catch_up(context: Context, now: datetime | None = None) -> None:
+    """At start: run once each job missed in the last 3 h that has not run since."""
+    now = now or datetime.now(TZ)
+    deps = _deps(context)
+
+    def last_runs() -> dict[str, datetime]:
+        with deps.sessions() as session:
+            return {r.name: r.ran_at for r in session.scalars(select(JobRun))}
+
+    ran = await asyncio.to_thread(last_runs)
+    for job, at, days in JOBS:
+        due = last_due(at, days, now)
+        last = ran.get(job.__name__)
+        if now - due <= LATE and (last is None or last < due):
+            logger.info("catching up %s, due %s", job.__name__, due)
+            await _recorded(job)(context)
+
+
 def schedule(app: Any) -> None:
     jobs = app.job_queue
     assert jobs is not None, "install python-telegram-bot[job-queue]"
-    for job, at, days in [
-        (expiry_alert, time(9, 0, tzinfo=TZ), tuple(range(7))),
-        (sunday_plan, time(10, 0, tzinfo=TZ), (SUNDAY,)),
-        (budget_digest, time(20, 0, tzinfo=TZ), (SUNDAY,)),
-    ]:
-        jobs.run_daily(job, at, days=days, name=job.__name__, job_kwargs=LATE_OK)
+    for job, at, days in JOBS:
+        jobs.run_daily(_recorded(job), at, days=days, name=job.__name__, job_kwargs=LATE_OK)
         if get_settings().homeops_jobs_now:  # try them out: all three 10 s after start
-            jobs.run_once(job, 10, name=f"{job.__name__}_now")
+            jobs.run_once(_recorded(job), 10, name=f"{job.__name__}_now")
+    if not get_settings().homeops_jobs_now:  # those already ran everything
+        # "now" is the start time: a job falling due in the next 10 s runs on its own
+        jobs.run_once(partial(catch_up, now=datetime.now(TZ)), 10, name="catch_up")

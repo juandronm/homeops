@@ -52,10 +52,11 @@ def _scheduled() -> list[Any]:
 
 def test_three_jobs_are_scheduled(jobs_now: Callable[[str], None]) -> None:
     jobs_now("0")
-    scheduled = _scheduled()
-    assert {j.name for j in scheduled} == {"expiry_alert", "sunday_plan", "budget_digest"}
+    scheduled = {j.name: j for j in _scheduled()}
+    assert set(scheduled) == {"expiry_alert", "sunday_plan", "budget_digest", "catch_up"}
     # a run missed while the laptop slept still goes out when it wakes
-    assert {j.misfire_grace_time for j in scheduled} == {3 * 3600}
+    daily = [scheduled[n] for n in ("expiry_alert", "sunday_plan", "budget_digest")]
+    assert {j.misfire_grace_time for j in daily} == {3 * 3600}
 
 
 def test_jobs_now_also_runs_them_at_start(jobs_now: Callable[[str], None]) -> None:

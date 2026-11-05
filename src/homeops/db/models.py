@@ -229,3 +229,12 @@ class Budget(TimestampMixin, Base):
     month: Mapped[date]  # its first day
     category: Mapped[str | None] = mapped_column(String(50))  # None: the whole month
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # euros
+
+
+class JobRun(Base):
+    """When each scheduled job last ran, so a run missed while the bot was off is caught up."""
+
+    __tablename__ = "job_runs"
+
+    name: Mapped[str] = mapped_column(String(50), primary_key=True)
+    ran_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
