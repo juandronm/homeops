@@ -1,12 +1,15 @@
 """How the bot's handlers are wired: which Telegram updates reach them."""
 
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from typing import Any
 
+import pytest
 from telegram import Chat, Message, Update, User
 from telegram.ext import MessageHandler
 
 from homeops.bot import app, jobs
+from homeops.config import get_settings
 
 
 def _update(*, edited: bool) -> Update:
@@ -27,12 +30,35 @@ def test_edited_messages_do_not_run_again() -> None:
     assert not text.check_update(_update(edited=True))
 
 
-def test_three_jobs_are_scheduled() -> None:
+@pytest.fixture
+def jobs_now(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[str], None]]:
+    """Set HOMEOPS_JOBS_NOW over whatever the real .env says."""
+
+    def set_to(value: str) -> None:
+        monkeypatch.setenv("HOMEOPS_JOBS_NOW", value)
+        get_settings.cache_clear()
+
+    yield set_to
+    get_settings.cache_clear()  # don't leak this value to other tests
+
+
+def _scheduled() -> list[Any]:
     deps: Any = None
     bot = app.build_app("123:abc", deps)
     jobs.schedule(bot)
     assert bot.job_queue is not None
-    names = {j.name for j in bot.job_queue.scheduler.get_jobs()}
-    assert names == {"expiry_alert", "sunday_plan", "budget_digest"}
+    return list(bot.job_queue.scheduler.get_jobs())
+
+
+def test_three_jobs_are_scheduled(jobs_now: Callable[[str], None]) -> None:
+    jobs_now("0")
+    scheduled = _scheduled()
+    assert {j.name for j in scheduled} == {"expiry_alert", "sunday_plan", "budget_digest"}
     # a run missed while the laptop slept still goes out when it wakes
-    assert {j.misfire_grace_time for j in bot.job_queue.scheduler.get_jobs()} == {3 * 3600}
+    assert {j.misfire_grace_time for j in scheduled} == {3 * 3600}
+
+
+def test_jobs_now_also_runs_them_at_start(jobs_now: Callable[[str], None]) -> None:
+    jobs_now("1")
+    names = {j.name for j in _scheduled()}
+    assert {"expiry_alert_now", "sunday_plan_now", "budget_digest_now"} <= names
