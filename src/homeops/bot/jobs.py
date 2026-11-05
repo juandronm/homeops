@@ -11,7 +11,6 @@ buttons and «sí» / «no» work as if the family had asked.
 
 import asyncio
 import logging
-import os
 from datetime import time
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -21,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from homeops.bot import messages as msg
 from homeops.bot.app import Context, Deps, _cart_buttons, _deps, thread_for
+from homeops.config import get_settings
 from homeops.db.models import Household
 from homeops.tools.finance import budget_status, format_status
 from homeops.tools.pantry import GetExpiringArgs, get_expiring
@@ -133,5 +133,5 @@ def schedule(app: Any) -> None:
         (budget_digest, time(20, 0, tzinfo=TZ), (SUNDAY,)),
     ]:
         jobs.run_daily(job, at, days=days, name=job.__name__, job_kwargs=LATE_OK)
-        if os.environ.get("HOMEOPS_JOBS_NOW"):  # try them out: all three 10 s after start
+        if get_settings().homeops_jobs_now:  # try them out: all three 10 s after start
             jobs.run_once(job, 10, name=f"{job.__name__}_now")

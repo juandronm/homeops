@@ -454,6 +454,7 @@ homeops/
   - [x] Daily 09:00 expiry alert: what expires in the next 2 days, or expired in the last 3 (older is not repeated every morning); nothing sent when nothing does
   - [x] Sunday 10:00 meal-plan proposal: asks HomeOps «planifica la semana» then «prepara la compra» in the household's chat, so the cart arrives with ✅ / ❌ like one asked for. Skipped while a receipt or cart is still waiting for an answer
   - [x] Sunday 20:00 budget digest: the month's status (`format_status`), skipped with no budget and no receipts
+  - [x] Try them now: `HOMEOPS_JOBS_NOW=1` (shell or `.env`) also runs all three 10 s after the bot starts. Use a test chat: the Sunday plan replaces this week's plan
   - [ ] Low-stock reminders: need usage rates, not tracked yet
   - [x] A run missed while the laptop slept goes out on waking (up to 3 h late, once)
   - [x] While the Sunday plan is being made, messages wait for it, so the two can't overwrite each other's saved conversation
