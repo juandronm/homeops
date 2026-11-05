@@ -458,7 +458,7 @@ homeops/
   - [ ] Low-stock reminders: need usage rates, not tracked yet
   - [x] A run missed while the laptop slept goes out on waking (up to 3 h late, once)
   - [x] While the Sunday plan is being made, messages wait for it, so the two can't overwrite each other's saved conversation
-  - [ ] Catch-up of runs missed while the bot was not running (jobs are in memory)
+  - [x] A run missed while the bot was off goes out when it starts, up to 3 h late and once (`catch_up`; `job_runs` remembers when each job last ran)
 - [ ] Multiple members per household (Telegram group support), per-member preferences
 - [ ] Quiet hours and notification settings
 

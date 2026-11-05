@@ -1,7 +1,7 @@
 """The bot's proactive jobs: fake Telegram and agent, real Postgres."""
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from homeops.agents.inventory import PendingReceipt, Turn
 from homeops.bot import app, jobs, messages
-from homeops.db import Expense, Household, PantryItem, Unit
+from homeops.db import Expense, Household, JobRun, PantryItem, Unit
 from homeops.tools.pantry import household_today
 from homeops.tools.shopping import CartLine, PendingCart
 from tests.agents.test_inventory_agent import _receipt, reuse
@@ -119,3 +119,63 @@ def test_sunday_plan_leaves_a_pending_receipt_or_cart_alone(session: Session, hi
     for agent in [Agent(Carts(None), receipt=waiting), Agent(Carts(CART))]:
         assert _run(session, jobs.sunday_plan, agent).texts() == []
         assert agent.asked == []
+
+
+def _expiring_yogurt(session: Session, hid: int) -> None:
+    today = household_today(session, hid)
+    session.add(
+        PantryItem(
+            household_id=hid,
+            name="Yogur",
+            quantity=Decimal(1),
+            unit=Unit.UNIT,
+            expires_at=today + timedelta(days=1),
+        )
+    )
+    session.flush()
+
+
+def _catch_up_at(now: datetime) -> Any:
+    async def job(context: Any) -> None:
+        await jobs.catch_up(context, now=now)
+
+    return job
+
+
+# A Wednesday: only the daily 09:00 expiry alert can be due
+WEDNESDAY_0930 = datetime(2026, 11, 4, 9, 30, tzinfo=jobs.TZ)
+
+
+def test_catch_up_sends_a_missed_alert_once(session: Session, hid: int) -> None:
+    _expiring_yogurt(session, hid)
+
+    [text] = _run(session, _catch_up_at(WEDNESDAY_0930)).texts()
+    assert "Yogur" in text
+    assert session.get(JobRun, "expiry_alert") is not None
+    # started again: it already went out after 09:00
+    assert _run(session, _catch_up_at(WEDNESDAY_0930 + timedelta(minutes=5))).texts() == []
+
+
+def test_catch_up_skips_runs_too_old_or_already_done(session: Session, hid: int) -> None:
+    _expiring_yogurt(session, hid)
+    assert _run(session, _catch_up_at(WEDNESDAY_0930 + timedelta(hours=3))).texts() == []
+
+    session.add(JobRun(name="expiry_alert", ran_at=WEDNESDAY_0930 - timedelta(minutes=29)))
+    session.flush()
+    assert _run(session, _catch_up_at(WEDNESDAY_0930)).texts() == []
+
+
+@pytest.mark.parametrize(
+    ("now", "at", "days", "due"),
+    [
+        # Sunday 10:00, seen from Sunday 11:00 and from Monday 09:00
+        (datetime(2026, 11, 8, 11), time(10), (jobs.SUNDAY,), datetime(2026, 11, 8, 10)),
+        (datetime(2026, 11, 9, 9), time(10), (jobs.SUNDAY,), datetime(2026, 11, 8, 10)),
+        # every day 09:00, seen from 08:00: yesterday's
+        (datetime(2026, 11, 4, 8), time(9), tuple(range(7)), datetime(2026, 11, 3, 9)),
+    ],
+)
+def test_last_due(now: datetime, at: time, days: tuple[int, ...], due: datetime) -> None:
+    tz = jobs.TZ
+    got = jobs.last_due(at.replace(tzinfo=tz), days, now.replace(tzinfo=tz))
+    assert got == due.replace(tzinfo=tz)
