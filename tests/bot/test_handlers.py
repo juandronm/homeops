@@ -312,6 +312,12 @@ def test_free_text_goes_to_the_agent(session: Session) -> None:
 TO_BOT = SimpleNamespace(from_user=SimpleNamespace(id=Bot.id))  # a reply to one of its messages
 
 
+def test_start_in_a_group_says_the_reminders_come_there(bot: Harness) -> None:
+    bot.send(app.start, chat_type="group")
+
+    assert bot.chat.texts() == [messages.WELCOME_GROUP]
+
+
 def test_strangers_in_a_group_get_no_reply(bot: Harness) -> None:
     bot.send(app.text_reply, user=STRANGER, text="@HomeOpsBot hola", chat_type="group")
 

@@ -137,8 +137,11 @@ def _group(update: Update) -> bool:
     return update.effective_chat.type in (ChatType.GROUP, ChatType.SUPERGROUP)
 
 
-async def _member(update: Update, context: Context) -> tuple[int, str]:
-    """(household id, the sender's member name); a group chat becomes the household's chat."""
+async def _member(update: Update, context: Context, *, claim: bool = False) -> tuple[int, str]:
+    """(household id, the sender's member name); a group chat becomes the household's chat.
+
+    `claim`: /start in a group, which moves the reminders there from any other chat.
+    """
     user, chat = update.effective_user, update.effective_chat
     assert user is not None and chat is not None
     sessions, group = _deps(context).sessions, _group(update)
@@ -151,6 +154,7 @@ async def _member(update: Update, context: Context) -> tuple[int, str]:
                 chat_id=chat.id,
                 name=user.full_name or str(user.id),
                 group=group,
+                claim=claim,
             )
 
     return await asyncio.to_thread(link)
@@ -191,9 +195,10 @@ def _by(update: Update) -> str:
 
 @members_only
 async def start(update: Update, context: Context) -> None:
-    await _household(update, context)
+    group = _group(update)
+    await _member(update, context, claim=group)
     assert update.effective_message is not None
-    await update.effective_message.reply_text(msg.WELCOME)
+    await update.effective_message.reply_text(msg.WELCOME_GROUP if group else msg.WELCOME)
 
 
 @members_only

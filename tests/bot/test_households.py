@@ -77,6 +77,15 @@ def test_a_group_becomes_the_household_chat_and_keeps_it(session: Session) -> No
     assert _chat(session, hid) == GROUP  # the family's budget never goes there
 
 
+def test_start_in_a_group_takes_the_reminders_from_a_test_group(session: Session) -> None:
+    hid, _ = household_for(session, user_id=111, chat_id=-200, name="Ana", group=True)  # a test
+
+    household_for(session, user_id=111, chat_id=GROUP, name="Ana", group=True)  # just a mention
+    assert _chat(session, hid) == -200
+    household_for(session, user_id=111, chat_id=GROUP, name="Ana", group=True, claim=True)
+    assert _chat(session, hid) == GROUP  # /start in the family's group
+
+
 def test_first_contact_in_a_group_links_the_group(session: Session) -> None:
     hid, _ = household_for(session, user_id=111, chat_id=GROUP, name="Ana", group=True)
     assert _chat(session, hid) == GROUP

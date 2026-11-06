@@ -460,7 +460,7 @@ homeops/
   - [x] While the Sunday plan is being made, messages wait for it, so the two can't overwrite each other's saved conversation
   - [x] A run missed while the bot was off goes out when it starts, up to 3 h late and once (`catch_up`; `job_runs` remembers when each job last ran)
 - [x] Multiple members per household (Telegram group support), per-member preferences (`src/homeops/bot/households.py`, `app.py`)
-  - [x] Add the bot to the family's group (BotFather privacy mode stays on). Once anyone writes there, the group is the household's chat: the three jobs and the Sunday cart go to it, and neither a private chat nor another group (a test group, friends) takes it back. A group that becomes a supergroup keeps them (`chat_moved`)
+  - [x] Add the bot to the family's group (BotFather privacy mode stays on). Once anyone writes there, the group is the household's chat: the three jobs and the Sunday cart go to it, and neither a private chat nor another group (a test group, friends) takes it back. To move them to another group (the bot was tried in a test group first, or the family made a new one), send /start there. A group that becomes a supergroup keeps them (`chat_moved`)
   - [x] In the group the bot answers only commands, «@bot …» and replies to its messages, so «sí, mañana voy» never approves a cart. A receipt photo needs «@bot» in its caption or to be a reply to the bot
   - [x] Each sender is their own member; the meals agent is told who is writing, so «soy alérgico al marisco» goes to that person without asking their name
   - [x] Any allowed member can tap ✅ / ❌; in the group the message ends with who did («— Ana»)

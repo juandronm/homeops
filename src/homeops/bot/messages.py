@@ -22,6 +22,10 @@ HELP = (
     "/ayuda: este mensaje"
 )
 WELCOME = "👋 ¡Hola! Soy HomeOps, llevo la despensa de casa.\n\n" + HELP
+WELCOME_GROUP = (
+    "👋 ¡Hola! Soy HomeOps, llevo la despensa de casa. Los avisos llegarán a este grupo. "
+    "Aquí contesto cuando me mencionas (@) o respondes a un mensaje mío.\n\n" + HELP
+)
 DENIED = (
     "🔒 Este bot es privado. Si eres de la casa, pide que añadan tu ID de Telegram "
     "a TELEGRAM_ALLOWED_USERS: {user_id}"
