@@ -358,7 +358,7 @@ homeops/
   - [x] Phase 1 chats saved in Postgres (and their pending receipt) still load
   - [x] Benchmark: `uv run python -m evals.benchmarks.routing` (40 Spanish messages, incl. follow-ups and topic switches)
 - [x] Postgres checkpointer: every conversation (supervisor, inventory and meals) survives a restart (`tests/agents/test_checkpointer.py`)
-  - [x] One thread per Telegram chat. A single user's chat is the household's; per-household threads wait for group chats (Phase 5)
+  - [x] One thread per Telegram chat. A single user's chat is the household's until someone writes in a group, which then becomes it (Phase 5)
 - [x] Member profiles (diet, allergies, dislikes, targets) via chat
   - [x] `get_member_profiles` / `set_member_profile` tools (`src/homeops/tools/members.py`), used by the meals agent
   - [x] «Ana es alérgica a los frutos secos» updates Ana; an unknown name («Lucas no come pescado») adds a member, e.g. a child without Telegram
@@ -459,7 +459,12 @@ homeops/
   - [x] A run missed while the laptop slept goes out on waking (up to 3 h late, once)
   - [x] While the Sunday plan is being made, messages wait for it, so the two can't overwrite each other's saved conversation
   - [x] A run missed while the bot was off goes out when it starts, up to 3 h late and once (`catch_up`; `job_runs` remembers when each job last ran)
-- [ ] Multiple members per household (Telegram group support), per-member preferences
+- [x] Multiple members per household (Telegram group support), per-member preferences (`src/homeops/bot/households.py`, `app.py`)
+  - [x] Add the bot to the family's group (BotFather privacy mode stays on). Once anyone writes there, the group is the household's chat: the three jobs and the Sunday cart go to it, and neither a private chat nor another group (a test group, friends) takes it back. To move them to another group (the bot was tried in a test group first, or the family made a new one), send /start there. A group that becomes a supergroup keeps them (`chat_moved`)
+  - [x] In the group the bot answers only commands, «@bot …» and replies to its messages, so «sí, mañana voy» never approves a cart. A receipt photo needs «@bot» in its caption or to be a reply to the bot
+  - [x] Each sender is their own member; the meals agent is told who is writing, so «soy alérgico al marisco» goes to that person without asking their name
+  - [x] Any allowed member can tap ✅ / ❌; in the group the message ends with who did («— Ana»)
+  - [ ] The conversation stays under the old id when a group becomes a supergroup (a waiting cart must be asked for again)
 - [ ] Quiet hours and notification settings
 
 **Exit:** with no user prompt, the household chat gets a Sunday plan + cart proposal and a mid-week expiry nudge.

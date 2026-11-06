@@ -175,11 +175,11 @@ class HomeOps:
             update["route"] = "meals"
         self.graph.update_state(self._config(thread), update, as_node="meals")
 
-    def chat(self, thread: str, household_id: int, text: str) -> Turn:
+    def chat(self, thread: str, household_id: int, text: str, speaker: str | None = None) -> Turn:
         config = self._config(thread) | {"recursion_limit": self.recursion_limit}
         before, cart_before = self.pending(thread), self.pending_cart(thread)
         state = self.graph.invoke(
-            {"messages": [HumanMessage(text)]}, config, context=Context(household_id)
+            {"messages": [HumanMessage(text)]}, config, context=Context(household_id, speaker)
         )
         last = state["messages"][-1]
         reply = last.text if isinstance(last, AIMessage) and not last.tool_calls else ""

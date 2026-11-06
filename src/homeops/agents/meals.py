@@ -107,6 +107,10 @@ Never say something was saved unless a tool did it.
 Step-by-step recipes are not ready yet.
 """
 
+SPEAKER = """The user writing now is {name}: when they talk about themselves ("soy vegetariano",
+"no me gusta el brócoli"), use the name {name}, without asking it.
+"""
+
 CART = """
 A cart is waiting for the user's approval. Nothing is saved yet:
 {lines}
@@ -172,6 +176,8 @@ class MealsAgent:
                 today = household_today(session, runtime.context.household_id)
             llm = self.model.bind_tools(openai_tools(self._tools(cart)))
             system = SYSTEM.format(today=today.isoformat(), weekday=WEEKDAYS[today.weekday()])
+            if runtime.context.speaker:
+                system += SPEAKER.format(name=runtime.context.speaker)
             if cart is not None:
                 lines = "\n".join(f"{n}. {line.name}" for n, line in enumerate(cart.lines, 1))
                 system += CART.format(lines=lines or "(no lines)")

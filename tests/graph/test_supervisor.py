@@ -85,6 +85,20 @@ def test_the_meals_agent_saves_a_profile(session: Session, hid: int) -> None:
 
 
 @pytest.mark.db
+def test_the_meals_agent_knows_who_is_writing(session: Session, hid: int) -> None:
+    """In a group «soy alérgico» needs the sender's name, which the bot passes as `speaker`."""
+    turn = ('{"agent": "meals"}', "¿Cómo te llamas?", "¿Cómo te llamas?")  # no tool: asked twice
+    model = ScriptedModel.replying(*turn, *turn)
+    homeops = _homeops(model, session)
+
+    homeops.chat(THREAD, hid, "soy alérgico al marisco", speaker="Luis")
+    homeops.chat(THREAD, hid, "soy vegetariano")  # no name known
+
+    assert "The user writing now is Luis" in _router_prompt(model, 1)
+    assert "writing now" not in _router_prompt(model, 4)
+
+
+@pytest.mark.db
 def test_a_new_allergy_is_saved_before_the_plan_is_made(session: Session, hid: int) -> None:
     fish = week(meal("Pasta con atún", "pasta", "atún"))
     safe = week(meal("Arroz con pollo", "arroz", "pollo"))
