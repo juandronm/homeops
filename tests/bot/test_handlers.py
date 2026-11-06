@@ -312,6 +312,12 @@ def test_free_text_goes_to_the_agent(session: Session) -> None:
 TO_BOT = SimpleNamespace(from_user=SimpleNamespace(id=Bot.id))  # a reply to one of its messages
 
 
+def test_strangers_in_a_group_get_no_reply(bot: Harness) -> None:
+    bot.send(app.text_reply, user=STRANGER, text="@HomeOpsBot hola", chat_type="group")
+
+    assert bot.chat.texts() == [] and bot.model.seen == []
+
+
 def test_group_chatter_is_ignored(bot: Harness) -> None:
     bot.send(app.text_reply, text="sí, mañana voy yo", chat_type="group")
     bot.send(app.receipt_photo, photo=True, chat_type="group")  # a holiday photo

@@ -125,7 +125,8 @@ def members_only(handler: Handler) -> Handler:
         logger.warning("ignored update from user %s", user.id if user else None)
         if update.callback_query is not None:
             await update.callback_query.answer("🔒")
-        elif update.effective_message is not None and user is not None:
+        # Not in a group: a relative left off the list would get it under every message
+        elif update.effective_message is not None and user is not None and not _group(update):
             await update.effective_message.reply_text(msg.DENIED.format(user_id=user.id))
 
     return guarded

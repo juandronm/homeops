@@ -1,3 +1,4 @@
+import os
 from functools import cache
 
 import httpx
@@ -6,6 +7,10 @@ import pytest
 from sqlalchemy import make_url
 
 from homeops.config import get_settings
+
+# No Langfuse traces from tests: with the keys in .env but no Langfuse server, the export
+# fails at exit and prints a «Logging error» after the results. Real env vars beat .env.
+os.environ["LANGFUSE_PUBLIC_KEY"] = os.environ["LANGFUSE_SECRET_KEY"] = ""
 
 
 @cache

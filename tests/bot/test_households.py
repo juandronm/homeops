@@ -72,6 +72,10 @@ def test_a_group_becomes_the_household_chat_and_keeps_it(session: Session) -> No
     partner, luis = household_for(session, user_id=222, chat_id=GROUP, name="Luis", group=True)
     assert (partner, luis, _chat(session, hid)) == (hid, "Luis", GROUP)  # joins the same home
 
+    household_for(session, user_id=111, chat_id=-200, name="Ana", group=True)  # a friends' group
+    household_for(session, user_id=333, chat_id=-200, name="Eva", group=True)  # someone new there
+    assert _chat(session, hid) == GROUP  # the family's budget never goes there
+
 
 def test_first_contact_in_a_group_links_the_group(session: Session) -> None:
     hid, _ = household_for(session, user_id=111, chat_id=GROUP, name="Ana", group=True)

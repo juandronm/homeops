@@ -15,6 +15,15 @@ from homeops.tools.matching import same_name
 DEFAULT_NAME = "Casa"
 
 
+def _private(chat_id: int | None) -> bool:
+    """A private chat (or none yet), which a group may replace: Telegram group ids are negative.
+
+    The first group keeps the reminders: mentioning the bot in a test or friends' group
+    must not send the family's budget there. A new id for the same group is `move_chat`.
+    """
+    return chat_id is None or chat_id > 0
+
+
 def household_for(
     session: Session, *, user_id: int, chat_id: int, name: str, group: bool = False
 ) -> tuple[int, str]:
@@ -25,8 +34,8 @@ def household_for(
     member = session.scalars(select(Member).where(Member.telegram_user_id == user_id)).first()
     if member is not None:
         home = session.get_one(Household, member.household_id)
-        if group and home.telegram_chat_id != chat_id:
-            home.telegram_chat_id = chat_id  # a private chat never takes it back
+        if group and _private(home.telegram_chat_id):
+            home.telegram_chat_id = chat_id
             session.flush()
         return home.id, member.name
 
@@ -38,7 +47,7 @@ def household_for(
         household = Household(name=DEFAULT_NAME, telegram_chat_id=chat_id)
         session.add(household)
         session.flush()
-    elif group:
+    elif group and _private(household.telegram_chat_id):
         household.telegram_chat_id = chat_id
     # Always a new row, even if a member added in chat has the same name: a mother and her
     # daughter can both be Ana, and linking the wrong one could later delete a child's allergy.
