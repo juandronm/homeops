@@ -54,6 +54,8 @@ class Message:
     reply_markup: Any = None
     message_id: int = 0
     chat_id: int = CHAT
+    caption: str | None = None
+    reply_to_message: Any = None
 
     async def reply_text(self, text: str, reply_markup: Any = None) -> "Message":
         return self.chat.add(text, reply_markup)
@@ -70,6 +72,8 @@ class Message:
 @dataclass
 class Bot:
     chat: Chat
+    id: int = 42
+    username: str = "HomeOpsBot"
     actions: list[str] = field(default_factory=list)
 
     async def edit_message_text(
@@ -158,15 +162,18 @@ class Harness:
         button: str | None = None,
         key: str | None = None,
         args: list[str] | None = None,
+        chat_type: str = "private",
+        reply_to: Any = None,
     ) -> Query | None:
         message = Message(self.chat, text, photo=(Photo(),) if photo else ())
+        message.reply_to_message = reply_to
         query = None
         if button is not None:
             pending = self.pending()
             query = Query(f"{button}:{key or (pending.key if pending else 'gone')}")
         update = SimpleNamespace(
-            effective_user=SimpleNamespace(id=user, full_name="Ana"),
-            effective_chat=SimpleNamespace(id=CHAT),
+            effective_user=SimpleNamespace(id=user, full_name="Ana", first_name="Ana"),
+            effective_chat=SimpleNamespace(id=CHAT, type=chat_type),
             effective_message=message,
             callback_query=query,
         )
@@ -300,6 +307,42 @@ def test_free_text_goes_to_the_agent(session: Session) -> None:
 
     assert bot.chat.last().text == "No te quedan huevos."
     assert bot.context.bot.actions == ["typing"]
+
+
+TO_BOT = SimpleNamespace(from_user=SimpleNamespace(id=Bot.id))  # a reply to one of its messages
+
+
+def test_group_chatter_is_ignored(bot: Harness) -> None:
+    bot.send(app.text_reply, text="sí, mañana voy yo", chat_type="group")
+    bot.send(app.receipt_photo, photo=True, chat_type="group")  # a holiday photo
+
+    assert bot.chat.texts() == [] and bot.model.seen == [] and bot.reads == 0
+
+
+def test_a_mention_in_a_group_reaches_the_agent_without_the_mention(session: Session) -> None:
+    bot = Harness(session, tools(call("list_pantry", name="huevos")), "No te quedan huevos.")
+
+    bot.send(app.text_reply, text="@homeopsbot ¿tengo huevos?", chat_type="group")
+
+    assert bot.chat.last().text == "No te quedan huevos."
+    assert bot.model.seen[0][-1].text == "¿tengo huevos?"
+
+
+def test_a_bare_mention_gets_the_help(bot: Harness) -> None:
+    bot.send(app.text_reply, text="@HomeOpsBot", chat_type="group")
+
+    assert bot.chat.texts() == [messages.HELP] and bot.model.seen == []
+
+
+def test_in_a_group_the_receipt_says_who_saved_it(bot: Harness) -> None:
+    bot.send(app.receipt_photo, photo=True, chat_type="group", reply_to=TO_BOT)
+    bot.send(app.text_reply, text="sí", chat_type="group")  # not to the bot: nothing happens
+    assert bot.pending() is not None
+
+    bot.send(app.receipt_button, button="add", chat_type="group")
+
+    assert bot.pending() is None
+    assert (bot.chat.last().text or "").endswith("— Ana")
 
 
 def test_agent_correction_reposts_the_receipt_with_fresh_buttons(session: Session) -> None:

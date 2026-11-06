@@ -12,6 +12,7 @@ checkpointer, so a receipt waiting for ✅ survives a restart.
 
 import asyncio
 import logging
+import re
 import secrets
 import unicodedata
 from collections.abc import Callable, Coroutine
@@ -22,7 +23,7 @@ from typing import Any, Protocol
 
 from sqlalchemy.orm import Session
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.constants import ChatAction
+from telegram.constants import ChatAction, ChatType
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -35,7 +36,7 @@ from telegram.ext import (
 from homeops.agents.finance import FinanceAgent
 from homeops.agents.inventory import PendingReceipt, Turn, save_receipt
 from homeops.bot import messages as msg
-from homeops.bot.households import household_for
+from homeops.bot.households import household_for, move_chat
 from homeops.tools.expiry import Classifier
 from homeops.tools.finance import MONTHS
 from homeops.tools.matching import contains
@@ -71,7 +72,9 @@ class Assistant(Protocol):
         self, thread: str, pending: PendingReceipt | None, *, note: str | None = None
     ) -> None: ...
 
-    def chat(self, thread: str, household_id: int, text: str) -> Turn: ...
+    def chat(
+        self, thread: str, household_id: int, text: str, speaker: str | None = None
+    ) -> Turn: ...
 
 
 class Carts(Protocol):
@@ -128,18 +131,58 @@ def members_only(handler: Handler) -> Handler:
     return guarded
 
 
-async def _household(update: Update, context: Context) -> int:
+def _group(update: Update) -> bool:
+    assert update.effective_chat is not None
+    return update.effective_chat.type in (ChatType.GROUP, ChatType.SUPERGROUP)
+
+
+async def _member(update: Update, context: Context) -> tuple[int, str]:
+    """(household id, the sender's member name); a group chat becomes the household's chat."""
     user, chat = update.effective_user, update.effective_chat
     assert user is not None and chat is not None
-    sessions = _deps(context).sessions
+    sessions, group = _deps(context).sessions, _group(update)
 
-    def link() -> int:
+    def link() -> tuple[int, str]:
         with sessions() as session:
             return household_for(
-                session, user_id=user.id, chat_id=chat.id, name=user.full_name or str(user.id)
+                session,
+                user_id=user.id,
+                chat_id=chat.id,
+                name=user.full_name or str(user.id),
+                group=group,
             )
 
     return await asyncio.to_thread(link)
+
+
+async def _household(update: Update, context: Context) -> int:
+    return (await _member(update, context))[0]
+
+
+def _addressed(update: Update, context: Context) -> str | None:
+    """The message's text, or None in a group when it is not said to the bot.
+
+    In a group only an @mention or a reply to the bot counts, so family chatter
+    («sí, mañana voy») never reaches the model or answers a pending cart.
+    BotFather's privacy mode already filters this way; this also covers a bot made admin.
+    """
+    message = update.effective_message
+    assert message is not None
+    text = message.text or message.caption or ""
+    if not _group(update):
+        return text
+    mention = f"@{context.bot.username}"
+    if mention.lower() in text.lower():
+        return re.sub(re.escape(mention), "", text, flags=re.IGNORECASE).strip()
+    replied = message.reply_to_message
+    sender = replied.from_user if replied is not None else None
+    return text if sender is not None and sender.id == context.bot.id else None
+
+
+def _by(update: Update) -> str:
+    """In a group, who tapped ✅ / ❌ (or said «sí»), so the family knows."""
+    user = update.effective_user
+    return f"\n— {user.first_name}" if _group(update) and user is not None else ""
 
 
 # ------------------------------------------------------------------ commands
@@ -244,7 +287,7 @@ async def receipt_photo(update: Update, context: Context) -> None:
     assert message is not None
     deps, thread = _deps(context), _thread(update)
     attachment = message.photo[-1] if message.photo else message.document
-    if attachment is None:
+    if attachment is None or _addressed(update, context) is None:
         return
     status = await message.reply_text(msg.READING)
     try:
@@ -292,7 +335,7 @@ async def _finish(update: Update, context: Context, pending: PendingReceipt, *, 
             await _edit(context, update, pending.message_id, text, buttons)
 
     if not save:
-        await show(draft.summary(msg.CANCELLED))
+        await show(draft.summary(msg.CANCELLED) + _by(update))
         await asyncio.to_thread(deps.agent.set_pending, thread, None, note=msg.CANCELLED_NOTE)
         return
     await show(draft.summary(msg.SAVING))
@@ -313,7 +356,7 @@ async def _finish(update: Update, context: Context, pending: PendingReceipt, *, 
         await show(f"{draft.heading()}\n\n{msg.ALREADY_SAVED}")
         await asyncio.to_thread(deps.agent.set_pending, thread, None, note=msg.ALREADY_SAVED_NOTE)
         return
-    await show(f"{draft.heading()}\n\n{msg.format_added(result)}")
+    await show(f"{draft.heading()}\n\n{msg.format_added(result)}{_by(update)}")
     note = msg.SAVED_NOTE.format(count=len(result.items))
     await asyncio.to_thread(deps.agent.set_pending, thread, None, note=note)
 
@@ -345,9 +388,15 @@ def _plain(text: str) -> str:
 async def text_reply(update: Update, context: Context) -> None:
     """A bare "sí" / "no" answers the pending receipt at once; the rest goes to the agent."""
     message, chat = update.effective_message, update.effective_chat
-    assert message is not None and message.text is not None and chat is not None
+    assert message is not None and chat is not None
+    text = _addressed(update, context)
+    if text is None:
+        return
+    if not text:  # just «@HomeOpsBot»
+        await message.reply_text(msg.HELP)
+        return
     deps, thread = _deps(context), _thread(update)
-    answer = _plain(message.text)
+    answer = _plain(text)
     if answer in _YES or answer in _NO:
         pending = await asyncio.to_thread(deps.agent.pending, thread)
         if pending is not None:
@@ -359,10 +408,10 @@ async def text_reply(update: Update, context: Context) -> None:
                 await _finish_cart(update, context, cart, save=answer in _YES)
                 return
 
-    hid = await _household(update, context)
+    hid, speaker = await _member(update, context)
     await context.bot.send_chat_action(chat.id, ChatAction.TYPING)
     try:
-        turn = await asyncio.to_thread(deps.agent.chat, thread, hid, message.text)
+        turn = await asyncio.to_thread(deps.agent.chat, thread, hid, text, speaker)
     except Exception:
         logger.exception("agent failed")
         await message.reply_text(msg.AGENT_FAILED)
@@ -439,7 +488,7 @@ async def _finish_cart(
             await _edit(context, update, cart.message_id, text, buttons)
 
     if not save:
-        await show(format_cart(cart, CART_CANCELLED))
+        await show(format_cart(cart, CART_CANCELLED) + _by(update))
         await asyncio.to_thread(carts.set_cart, thread, None, note=CART_CANCELLED)
         return
     hid = await _household(update, context)
@@ -458,7 +507,7 @@ async def _finish_cart(
         await asyncio.to_thread(carts.set_cart, thread, retry)
         await show(format_cart(retry, msg.CART_SAVE_FAILED), _cart_buttons(retry))
         return
-    await show(format_cart(cart, saved))
+    await show(format_cart(cart, saved) + _by(update))
     await asyncio.to_thread(carts.set_cart, thread, None, note=saved)
 
 
@@ -476,6 +525,27 @@ async def cart_button(update: Update, context: Context) -> None:
     await _finish_cart(
         update, context, cart, save=action != "cart_no", cheaper=action == "cart_cheap"
     )
+
+
+# -------------------------------------------------------------------- groups
+
+
+async def chat_moved(update: Update, context: Context) -> None:
+    """A group that becomes a supergroup gets a new id: move the household's chat with it.
+
+    shortcut: the conversation (and a cart waiting in it) stays under the old id; carry the
+    thread over if that ever bites.
+    """
+    message = update.effective_message
+    if message is None or not message.migrate_to_chat_id:
+        return  # the new group's twin message (migrate_from_chat_id)
+    old, new, sessions = message.chat_id, message.migrate_to_chat_id, _deps(context).sessions
+
+    def move() -> None:
+        with sessions() as session:
+            move_chat(session, old=old, new=new)
+
+    await asyncio.to_thread(move)
 
 
 # --------------------------------------------------------------------- app
@@ -510,6 +580,7 @@ def build_app(token: str, deps: Deps) -> Application[Any, Any, Any, Any, Any, An
     app.add_handler(CallbackQueryHandler(receipt_button, pattern=r"^(add|cancel):"))
     app.add_handler(CallbackQueryHandler(cart_button, pattern=r"^cart_(ok|no|cheap):"))
     app.add_handler(MessageHandler(new & filters.TEXT & ~filters.COMMAND, text_reply))
+    app.add_handler(MessageHandler(filters.StatusUpdate.MIGRATE, chat_moved))
     app.add_error_handler(_on_error)
     return app
 

@@ -260,6 +260,7 @@ class State(TypedDict):
 @dataclass(frozen=True)
 class Context:
     household_id: int
+    speaker: str | None = None  # the member writing, for «soy vegetariano» in a group
 
 
 def route(state: Mapping[str, Any]) -> str:
@@ -634,11 +635,11 @@ class InventoryAgent:
             update["messages"] = [AIMessage(note)]
         self.graph.update_state(self._config(thread), update, as_node="agent")
 
-    def chat(self, thread: str, household_id: int, text: str) -> Turn:
+    def chat(self, thread: str, household_id: int, text: str, speaker: str | None = None) -> Turn:
         config = self._config(thread) | {"recursion_limit": self.recursion_limit}
         before = self.pending(thread)
         state = self.graph.invoke(
-            {"messages": [HumanMessage(text)]}, config, context=Context(household_id)
+            {"messages": [HumanMessage(text)]}, config, context=Context(household_id, speaker)
         )
         last = state["messages"][-1]
         reply = last.text if isinstance(last, AIMessage) and not last.tool_calls else ""
