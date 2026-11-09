@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from homeops.agents.inventory import PendingReceipt, Turn
 from homeops.bot import app, jobs, messages
 from homeops.db import Expense, Household, JobRun, PantryItem, Unit
+from homeops.providers import mercadona
 from homeops.tools.pantry import household_today
 from homeops.tools.shopping import CartLine, PendingCart
 from tests.agents.test_inventory_agent import _receipt, reuse
@@ -60,6 +61,19 @@ def _run(session: Session, job: Any, agent: Agent | None = None) -> Chat:
     deps = app.Deps(frozenset(), lambda b: None, reuse(session), agent, carts=carts)  # type: ignore[arg-type, return-value]
     asyncio.run(job(SimpleNamespace(bot_data={"deps": deps}, bot=Bot(chat))))
     return chat
+
+
+@pytest.fixture(autouse=True)
+def syncs(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Never call Mercadona from the tests: catch_up at 09:30 would run the 08:00 sync."""
+    calls: list[int] = []
+
+    def fake() -> tuple[int, int]:
+        calls.append(1)
+        return 0, 0
+
+    monkeypatch.setattr(mercadona, "sync", fake)
+    return calls
 
 
 @pytest.fixture
@@ -179,3 +193,10 @@ def test_last_due(now: datetime, at: time, days: tuple[int, ...], due: datetime)
     tz = jobs.TZ
     got = jobs.last_due(at.replace(tzinfo=tz), days, now.replace(tzinfo=tz))
     assert got == due.replace(tzinfo=tz)
+
+
+def test_price_sync_runs_daily_and_sends_nothing(session: Session, syncs: list[int]) -> None:
+    assert (jobs.price_sync, time(8, 0, tzinfo=jobs.TZ), tuple(range(7))) in jobs.JOBS
+
+    assert _run(session, jobs.price_sync).texts() == []
+    assert syncs == [1]

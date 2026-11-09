@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     # Everyone listed shares one household. Empty means nobody can use it.
     telegram_allowed_users: Annotated[list[int], NoDecode] = []
 
-    # Try the scheduled jobs: all three also run 10 s after the bot starts
+    # Try the scheduled jobs: all of them also run 10 s after the bot starts
     homeops_jobs_now: bool = False
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"

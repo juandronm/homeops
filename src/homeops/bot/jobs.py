@@ -3,6 +3,7 @@
 - every day 09:00: what expires in the next 2 days (nothing sent if nothing does)
 - Sunday 10:00: a meal plan for the week and its priced cart, with ✅ / ❌
 - Sunday 20:00: how the month's budget is going
+- every day 08:00: Mercadona prices synced into Postgres (sends nothing)
 
 A run missed while the bot was off goes out when it starts, up to 3 h late (`catch_up`).
 
@@ -26,6 +27,7 @@ from homeops.bot import messages as msg
 from homeops.bot.app import Context, Deps, _cart_buttons, _deps, thread_for
 from homeops.config import get_settings
 from homeops.db.models import Household, JobRun
+from homeops.providers import mercadona
 from homeops.tools.finance import budget_status, format_status
 from homeops.tools.pantry import GetExpiringArgs, get_expiring
 
@@ -129,12 +131,20 @@ async def _propose(context: Context, deps: Deps, hid: int, chat: int) -> None:
         await asyncio.to_thread(deps.carts.set_cart, thread, moved)
 
 
+async def price_sync(context: Context) -> None:
+    """Fresh prices before the day's carts; ~3 min, in a thread so the bot keeps answering.
+    A failure (no network) raises, so it is not recorded and the next start catches it up."""
+    count, embedded = await asyncio.to_thread(mercadona.sync)
+    logger.info("price sync: %d products, %d new names embedded", count, embedded)
+
+
 Job = Callable[[Context], Awaitable[None]]
 # (job, time of day, days it runs) for every scheduled job
 JOBS: list[tuple[Job, time, tuple[int, ...]]] = [
     (expiry_alert, time(9, 0, tzinfo=TZ), tuple(range(7))),
     (sunday_plan, time(10, 0, tzinfo=TZ), (SUNDAY,)),
     (budget_digest, time(20, 0, tzinfo=TZ), (SUNDAY,)),
+    (price_sync, time(8, 0, tzinfo=TZ), tuple(range(7))),
 ]
 
 
@@ -189,7 +199,7 @@ def schedule(app: Any) -> None:
     assert jobs is not None, "install python-telegram-bot[job-queue]"
     for job, at, days in JOBS:
         jobs.run_daily(_recorded(job), at, days=days, name=job.__name__, job_kwargs=LATE_OK)
-        if get_settings().homeops_jobs_now:  # try them out: all three 10 s after start
+        if get_settings().homeops_jobs_now:  # try them out: all of them 10 s after start
             jobs.run_once(_recorded(job), 10, name=f"{job.__name__}_now")
     if not get_settings().homeops_jobs_now:  # those already ran everything
         # "now" is the start time: a job falling due in the next 10 s runs on its own
