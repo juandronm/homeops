@@ -37,6 +37,7 @@ from homeops.agents.finance import FinanceAgent
 from homeops.agents.inventory import PendingReceipt, Turn, save_receipt
 from homeops.bot import messages as msg
 from homeops.bot.households import household_for, move_chat
+from homeops.db.models import Household
 from homeops.tools.expiry import Classifier
 from homeops.tools.finance import MONTHS
 from homeops.tools.matching import contains
@@ -254,6 +255,48 @@ async def report(update: Update, context: Context) -> None:
     await update.effective_message.reply_text(text)
     if chart is not None:
         await update.effective_message.reply_photo(chart)
+
+
+@members_only
+async def notices(update: Update, context: Context) -> None:
+    """/avisos: which proactive messages are on; /avisos presupuesto turns that one on or off."""
+    said = " ".join(context.args or [])
+    job = next((j for name, (j, _) in msg.NOTICES.items() if contains(said, name)), None)
+    hid = await _household(update, context)
+    sessions = _deps(context).sessions
+
+    def run() -> str:
+        with sessions() as session:
+            home = session.get_one(Household, hid)
+            if job is not None:
+                home.muted = sorted(set(home.muted) ^ {job})
+            return msg.format_notices(home.muted, home.quiet_from, home.quiet_until)
+
+    await _reply_long(update, await asyncio.to_thread(run))
+
+
+@members_only
+async def quiet_hours(update: Update, context: Context) -> None:
+    """/silencio 23 7: messages due 23:00 to 07:00 wait until 07:00; /silencio no: none."""
+    args = [a.lower() for a in context.args or []]
+    if args == ["no"]:
+        hours = (0, 0)
+    elif len(args) == 2 and all(a.isdigit() and int(a) <= 23 for a in args):
+        hours = (int(args[0]), int(args[1]))
+    else:
+        assert update.effective_message is not None
+        await update.effective_message.reply_text(msg.QUIET_HOW)
+        return
+    hid = await _household(update, context)
+    sessions = _deps(context).sessions
+
+    def run() -> str:
+        with sessions() as session:
+            home = session.get_one(Household, hid)
+            home.quiet_from, home.quiet_until = hours
+            return msg.format_notices(home.muted, home.quiet_from, home.quiet_until)
+
+    await _reply_long(update, await asyncio.to_thread(run))
 
 
 async def _reply_long(update: Update, text: str) -> None:
@@ -571,6 +614,7 @@ async def _set_commands(app: Application[Any, Any, Any, Any, Any, Any]) -> None:
             BotCommand("despensa", "Lo que hay en casa"),
             BotCommand("caduca", "Lo que caduca pronto"),
             BotCommand("informe", "Los gastos del mes"),
+            BotCommand("avisos", "Qué avisos mando y cuándo"),
             BotCommand("ayuda", "Qué sé hacer"),
         ]
     )
@@ -584,6 +628,8 @@ def build_app(token: str, deps: Deps) -> Application[Any, Any, Any, Any, Any, An
     app.add_handler(CommandHandler("despensa", pantry))
     app.add_handler(CommandHandler("caduca", expiring))
     app.add_handler(CommandHandler("informe", report))
+    app.add_handler(CommandHandler("avisos", notices))
+    app.add_handler(CommandHandler("silencio", quiet_hours))
     # New messages only: an edited one would run again («2 yogures» added twice)
     new = filters.UpdateType.MESSAGE
     app.add_handler(MessageHandler(new & (filters.PHOTO | filters.Document.IMAGE), receipt_photo))

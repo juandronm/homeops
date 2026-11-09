@@ -14,6 +14,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Numeric,
+    SmallInteger,
     String,
     UniqueConstraint,
     func,
@@ -63,6 +64,10 @@ class Household(TimestampMixin, Base):
     timezone: Mapped[str] = mapped_column(String(64), server_default="Europe/Madrid")
     # Telegram group or private chat the household talks through
     telegram_chat_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
+    # Proactive messages wait out quiet_from:00 to quiet_until:00 (equal: no quiet hours)
+    quiet_from: Mapped[int] = mapped_column(SmallInteger, server_default="22")
+    quiet_until: Mapped[int] = mapped_column(SmallInteger, server_default="8")
+    muted: Mapped[list[str]] = mapped_column(ARRAY(String(50)), server_default="{}")  # job names
 
     members: Mapped[list["Member"]] = relationship(
         back_populates="household", cascade="all, delete-orphan", passive_deletes=True

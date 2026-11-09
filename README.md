@@ -467,7 +467,10 @@ homeops/
   - [x] Each sender is their own member; the meals agent is told who is writing, so «soy alérgico al marisco» goes to that person without asking their name
   - [x] Any allowed member can tap ✅ / ❌; in the group the message ends with who did («— Ana»)
   - [x] A receipt or cart waiting for ✅ follows the group when it becomes a supergroup (`chat_moved`); the chat history the router reads starts afresh
-- [ ] Quiet hours and notification settings
+- [x] Quiet hours and notification settings (`/avisos`, `/silencio`; `households.quiet_from`, `quiet_until`, `muted`, migration `0008`)
+  - [x] `/avisos` lists the three messages with ✅ / ❌ and the quiet hours; `/avisos presupuesto` (or `caducidad`, `plan`) turns that one off or back on, for the whole household
+  - [x] Quiet hours, 22:00 to 08:00 by default: a message due inside them (a catch-up after the laptop wakes at 23:00, say) waits until they end. `/silencio 23 7` changes them, `/silencio no` removes them
+  - [ ] A held message lives in the bot's memory only: a restart before the quiet hours end drops it
 
 **Exit:** with no user prompt, the household chat gets a Sunday plan + cart proposal and a mid-week expiry nudge.
 

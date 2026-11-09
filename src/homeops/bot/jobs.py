@@ -6,6 +6,8 @@
 - every day 08:00: Mercadona prices synced into Postgres (sends nothing)
 
 A run missed while the bot was off goes out when it starts, up to 3 h late (`catch_up`).
+Each household can turn a message off (/avisos) and set quiet hours (/silencio): a message
+due inside them waits until they end.
 
 They run inside the bot (python-telegram-bot's JobQueue, APScheduler underneath) and
 write to the household's chat, in the same conversation as its messages, so the cart's
@@ -45,16 +47,53 @@ LATE_OK = {"misfire_grace_time": int(LATE.total_seconds())}
 SUNDAY = 0  # python-telegram-bot counts 0-6 from Sunday
 PLAN_ASK = "planifica la semana"
 CART_ASK = "prepara la compra"
+Job = Callable[[Context], Awaitable[None]]
 
 
-def _homes(session: Session) -> list[tuple[int, int]]:
-    """(household id, Telegram chat id) of every household with a chat."""
-    rows = session.execute(
-        select(Household.id, Household.telegram_chat_id).where(
-            Household.telegram_chat_id.is_not(None)
-        )
-    )
-    return [(hid, chat) for hid, chat in rows if chat is not None]
+def _now() -> datetime:
+    return datetime.now(TZ)
+
+
+def quiet_end(now: datetime, start: int, end: int) -> datetime | None:
+    """When the quiet hours `now` falls in end (start:00 to end:00, may cross midnight),
+    or None outside them; start == end means no quiet hours."""
+    inside = start <= now.hour < end if start <= end else now.hour >= start or now.hour < end
+    if not inside:
+        return None
+    until = now.replace(hour=end, minute=0, second=0, microsecond=0)
+    return until if until > now else until + timedelta(days=1)
+
+
+def _homes(session: Session, job: Job) -> list[tuple[int, int, datetime | None]]:
+    """(household id, chat id, end of its quiet hours or None) of every household
+    with a chat that has not turned `job` off."""
+    homes = session.scalars(select(Household).where(Household.telegram_chat_id.is_not(None)))
+    now = _now()
+    return [
+        (h.id, h.telegram_chat_id, quiet_end(now, h.quiet_from, h.quiet_until))
+        for h in homes
+        if h.telegram_chat_id is not None and job.__name__ not in h.muted
+    ]
+
+
+async def _deliver(
+    context: Context, wait: datetime | None, action: Callable[[], Awaitable[None]]
+) -> None:
+    """`action` now, or once the household's quiet hours end.
+
+    shortcut: a held message lives only in the bot's memory, so a restart before then
+    drops it; store it (like job_runs) if that matters.
+    """
+    if wait is None:
+        await action()
+        return
+
+    async def held(_: Context) -> None:
+        await action()
+
+    assert context.job_queue is not None
+    context.job_queue.run_once(held, wait)
+    logger.info("quiet hours: message held until %s", wait)
 
 
 async def _send(context: Context, chat: int, text: str) -> None:
@@ -65,50 +104,56 @@ async def _send(context: Context, chat: int, text: str) -> None:
 async def expiry_alert(context: Context) -> None:
     deps = _deps(context)
 
-    def texts() -> list[tuple[int, str]]:
+    def texts() -> list[tuple[int, str, datetime | None]]:
         with deps.sessions() as session:
             found = [
-                (chat, [i for i in items if (i.days_left or 0) >= -STALE_DAYS])
-                for hid, chat in _homes(session)
+                (chat, [i for i in items if (i.days_left or 0) >= -STALE_DAYS], wait)
+                for hid, chat, wait in _homes(session, expiry_alert)
                 for items in [get_expiring(session, hid, GetExpiringArgs(days=EXPIRY_DAYS))]
             ]
             return [
-                (chat, msg.format_expiring(items, EXPIRY_DAYS)) for chat, items in found if items
+                (chat, msg.format_expiring(items, EXPIRY_DAYS), wait)
+                for chat, items, wait in found
+                if items
             ]
 
-    for chat, text in await asyncio.to_thread(texts):
-        await _send(context, chat, text)
+    for chat, text, wait in await asyncio.to_thread(texts):
+        await _deliver(context, wait, partial(_send, context, chat, text))
 
 
 async def budget_digest(context: Context) -> None:
     deps = _deps(context)
 
-    def texts() -> list[tuple[int, str]]:
+    def texts() -> list[tuple[int, str, datetime | None]]:
         out = []
         with deps.sessions() as session:
-            for hid, chat in _homes(session):
+            for hid, chat, wait in _homes(session, budget_digest):
                 status = budget_status(session, hid)
                 if status.budget is not None or status.spent:  # nothing to tell otherwise
-                    out.append((chat, f"{msg.WEEKLY_DIGEST}\n{format_status(status)}"))
+                    out.append((chat, f"{msg.WEEKLY_DIGEST}\n{format_status(status)}", wait))
         return out
 
-    for chat, text in await asyncio.to_thread(texts):
-        await _send(context, chat, text)
+    for chat, text, wait in await asyncio.to_thread(texts):
+        await _deliver(context, wait, partial(_send, context, chat, text))
 
 
 async def sunday_plan(context: Context) -> None:
     deps = _deps(context)
 
-    def homes() -> list[tuple[int, int]]:
+    def homes() -> list[tuple[int, int, datetime | None]]:
         with deps.sessions() as session:
-            return _homes(session)
+            return _homes(session, sunday_plan)
 
-    for hid, chat in await asyncio.to_thread(homes):
-        try:
-            async with deps.chat_lock:  # messages that arrive meanwhile wait (see Deps)
-                await _propose(context, deps, hid, chat)
-        except Exception:  # one household failing (Ollama off) must not stop the others
-            logger.exception("sunday plan failed for household %s", hid)
+    for hid, chat, wait in await asyncio.to_thread(homes):
+        await _deliver(context, wait, partial(_plan_for, context, deps, hid, chat))
+
+
+async def _plan_for(context: Context, deps: Deps, hid: int, chat: int) -> None:
+    try:
+        async with deps.chat_lock:  # messages that arrive meanwhile wait (see Deps)
+            await _propose(context, deps, hid, chat)
+    except Exception:  # one household failing (Ollama off) must not stop the others
+        logger.exception("sunday plan failed for household %s", hid)
 
 
 async def _propose(context: Context, deps: Deps, hid: int, chat: int) -> None:
@@ -138,7 +183,6 @@ async def price_sync(context: Context) -> None:
     logger.info("price sync: %d products, %d new names embedded", count, embedded)
 
 
-Job = Callable[[Context], Awaitable[None]]
 # (job, time of day, days it runs) for every scheduled job
 JOBS: list[tuple[Job, time, tuple[int, ...]]] = [
     (expiry_alert, time(9, 0, tzinfo=TZ), tuple(range(7))),
