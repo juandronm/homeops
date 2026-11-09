@@ -389,7 +389,8 @@ homeops/
   - [x] Sync: `uv run python -m homeops.providers.mercadona` walks the web-shop API (~150 categories, 1 request/s, ~3 min) into `products` + `price_snapshots` (one price per product per sync)
   - [x] Postgres is the cache: `search()` reads the last sync, never the network; same matching and €/kg·l·unit order as the mock
   - [x] Store data is untrusted: products with an unknown size format or no price are skipped; sizes kept in g / ml so 0.4 g of saffron stays exact
-  - [ ] Daily sync job (Phase 5 scheduler); promos and price history not used yet
+  - [x] Daily sync job: 08:00 in the bot's scheduler (Phase 5)
+  - [ ] Promos and price history not used yet
 - [x] Product catalogue embeddings (bge-m3) in pgvector + matching pipeline
   - [x] `src/homeops/llm/embeddings.py`: Ollama's native `/api/embed` with `num_gpu: 0`, so bge-m3 never takes VRAM from `qwen3:8b`
   - [x] The Mercadona sync embeds new and renamed product names after saving prices (4,342 names in ~3 min on CPU); a renamed product loses its vector, so it is embedded again
@@ -454,13 +455,14 @@ homeops/
   - [x] Daily 09:00 expiry alert: what expires in the next 2 days, or expired in the last 3 (older is not repeated every morning); nothing sent when nothing does
   - [x] Sunday 10:00 meal-plan proposal: asks HomeOps «planifica la semana» then «prepara la compra» in the household's chat, so the cart arrives with ✅ / ❌ like one asked for. Skipped while a receipt or cart is still waiting for an answer
   - [x] Sunday 20:00 budget digest: the month's status (`format_status`), skipped with no budget and no receipts
-  - [x] Try them now: `HOMEOPS_JOBS_NOW=1` (shell or `.env`) also runs all three 10 s after the bot starts. Use a test chat: the Sunday plan replaces this week's plan
+  - [x] Daily 08:00 Mercadona price sync (`price_sync`, the same code as `python -m homeops.providers.mercadona`), so the 10:00 Sunday cart and any chat cart use the day's prices. Sends nothing; a failed sync (no network) is retried at the next start
+  - [x] Try them now: `HOMEOPS_JOBS_NOW=1` (shell or `.env`) also runs all of them 10 s after the bot starts (the price sync takes ~3 min). Use a test chat: the Sunday plan replaces this week's plan
   - [ ] Low-stock reminders: need usage rates, not tracked yet
   - [x] A run missed while the laptop slept goes out on waking (up to 3 h late, once)
   - [x] While the Sunday plan is being made, messages wait for it, so the two can't overwrite each other's saved conversation
   - [x] A run missed while the bot was off goes out when it starts, up to 3 h late and once (`catch_up`; `job_runs` remembers when each job last ran)
 - [x] Multiple members per household (Telegram group support), per-member preferences (`src/homeops/bot/households.py`, `app.py`)
-  - [x] Add the bot to the family's group (BotFather privacy mode stays on). Once anyone writes there, the group is the household's chat: the three jobs and the Sunday cart go to it, and neither a private chat nor another group (a test group, friends) takes it back. To move them to another group (the bot was tried in a test group first, or the family made a new one), send /start there. A group that becomes a supergroup keeps them (`chat_moved`)
+  - [x] Add the bot to the family's group (BotFather privacy mode stays on). Once anyone writes there, the group is the household's chat: the three messages and the Sunday cart go to it, and neither a private chat nor another group (a test group, friends) takes it back. To move them to another group (the bot was tried in a test group first, or the family made a new one), send /start there. A group that becomes a supergroup keeps them (`chat_moved`)
   - [x] In the group the bot answers only commands, «@bot …» and replies to its messages, so «sí, mañana voy» never approves a cart. A receipt photo needs «@bot» in its caption or to be a reply to the bot
   - [x] Each sender is their own member; the meals agent is told who is writing, so «soy alérgico al marisco» goes to that person without asking their name
   - [x] Any allowed member can tap ✅ / ❌; in the group the message ends with who did («— Ana»)

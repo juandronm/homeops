@@ -212,16 +212,15 @@ class MercadonaProvider:
         return sorted(found, key=lambda p: (p.unit_price, p.name))
 
 
-def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per category is enough
+def sync() -> tuple[int, int]:
+    """Fetch the whole catalogue into Postgres, then embed new names: (synced, embedded)."""
     headers = {"User-Agent": "HomeOps/0.1 (personal household assistant)"}
     with (
         httpx.Client(base_url=API_URL, headers=headers, timeout=30) as client,
         session_scope() as session,
     ):
         count = sync_catalogue(session, fetch_catalogue(client))
-    print(f"Mercadona: {count} products synced")
+    log.info("Mercadona: %d products synced", count)
     # Prices are saved first; one transaction per batch, so a stop keeps what is done
     embedded = 0
     while True:
@@ -231,7 +230,14 @@ def main() -> None:
             break
         embedded += done
         log.info("Embedded %d product names", embedded)
-    print(f"Mercadona: {embedded} product names embedded")
+    return count, embedded
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per category is enough
+    count, embedded = sync()
+    print(f"Mercadona: {count} products synced, {embedded} product names embedded")
 
 
 if __name__ == "__main__":

@@ -50,12 +50,13 @@ def _scheduled() -> list[Any]:
     return list(bot.job_queue.scheduler.get_jobs())
 
 
-def test_three_jobs_are_scheduled(jobs_now: Callable[[str], None]) -> None:
+def test_the_jobs_are_scheduled(jobs_now: Callable[[str], None]) -> None:
     jobs_now("0")
     scheduled = {j.name: j for j in _scheduled()}
-    assert set(scheduled) == {"expiry_alert", "sunday_plan", "budget_digest", "catch_up"}
+    daily_jobs = ("expiry_alert", "sunday_plan", "budget_digest", "price_sync")
+    assert set(scheduled) == {*daily_jobs, "catch_up"}
     # a run missed while the laptop slept still goes out when it wakes
-    daily = [scheduled[n] for n in ("expiry_alert", "sunday_plan", "budget_digest")]
+    daily = [scheduled[n] for n in daily_jobs]
     assert {j.misfire_grace_time for j in daily} == {3 * 3600}
 
 
