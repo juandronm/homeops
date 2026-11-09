@@ -2,6 +2,7 @@
 
 from homeops.db.models import Location
 from homeops.tools.pantry import AddItemsResult, PantryItemView
+from homeops.tools.stock import LowStockItem
 from homeops.vision.draft import UNIT_LABEL, format_amount
 
 LOCATION_LABEL = {
@@ -62,12 +63,25 @@ NOTICES = {
     "caducidad": ("expiry_alert", "Caducidad, cada día a las 09:00"),
     "plan": ("sunday_plan", "Menú y compra, el domingo a las 10:00"),
     "presupuesto": ("budget_digest", "Presupuesto, el domingo a las 20:00"),
+    "reserva": ("low_stock_alert", "Lo de siempre que se acaba, cada día a las 18:00"),
 }
 NOTICES_HOW = (
-    "Para apagar o encender uno: /avisos caducidad, /avisos plan o /avisos presupuesto.\n"
+    "Para apagar o encender uno: /avisos caducidad, plan, presupuesto o reserva.\n"
     "Horas de silencio: /silencio 23 7 (de 23:00 a 07:00) o /silencio no."
 )
 QUIET_HOW = "Dime las dos horas: /silencio 23 7 (de 23:00 a 07:00), o /silencio no para quitarlas."
+
+
+LOW_STOCK = "🛒 Se está acabando lo de siempre:"
+
+
+def format_low_stock(items: list[LowStockItem]) -> str:
+    rows = []
+    for i in items:
+        every = "cada día" if i.every_days == 1 else f"cada ~{i.every_days} días"
+        left = f"quedan {format_amount(i.left)} {UNIT_LABEL[i.unit]}" if i.left else "no queda"
+        rows.append(f"• {i.name} (lo compráis {every}; {left})")
+    return "\n".join([LOW_STOCK, *rows])
 
 
 def format_notices(muted: list[str], quiet_from: int, quiet_until: int) -> str:

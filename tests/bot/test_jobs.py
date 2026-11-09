@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from homeops.agents.inventory import PendingReceipt, Turn
 from homeops.bot import app, jobs, messages
-from homeops.db import Expense, Household, JobRun, PantryItem, Unit
+from homeops.db import Expense, Household, JobRun, PantryItem, Purchase, Unit
 from homeops.providers import mercadona
 from homeops.tools.pantry import household_today
 from homeops.tools.shopping import CartLine, PendingCart
@@ -265,3 +265,21 @@ def test_quiet_end(hour: int, start: int, end: int, until: datetime | None) -> N
     now = datetime(2026, 11, 4, hour, 30, tzinfo=jobs.TZ)
     expected = until.replace(tzinfo=jobs.TZ) if until else None
     assert jobs.quiet_end(now, start, end) == expected
+
+
+def test_low_stock_alert_names_a_staple_that_ran_out(session: Session, hid: int) -> None:
+    today = household_today(session, hid)
+    for weeks in (3, 2, 1):  # milk every Monday-ish, last one a week ago, none left
+        session.add(
+            Purchase(
+                household_id=hid,
+                name="Leche entera",
+                quantity=Decimal(2),
+                unit=Unit.L,
+                bought_on=today - timedelta(weeks=weeks),
+            )
+        )
+    session.flush()
+
+    [text] = _run(session, jobs.low_stock_alert).texts()
+    assert text == f"{messages.LOW_STOCK}\n• Leche entera (lo compráis cada ~7 días; no queda)"

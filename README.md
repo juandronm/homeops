@@ -228,6 +228,7 @@ erDiagram
 | `products` | id, store, external_id, name, brand, category, unit, unit_size, embedding (vector) |
 | `price_snapshots` | product_id, price, unit_price, promo, captured_at |
 | `pantry_items` | id, household_id, product_id?, name, qty, unit, location, purchased_at, expires_at, expiry_estimated |
+| `purchases` | id, household_id, name, quantity, unit, bought_on (every pantry add, kept after the pack is used up) |
 | `meal_plans` | id, household_id, week_start, meals (JSON), nutrition_summary |
 | `shopping_lists` | id, household_id, items (JSON), source (plan / low-stock / manual) |
 | `carts` | id, shopping_list_id, store_breakdown (JSON), total, savings, status |
@@ -457,18 +458,22 @@ homeops/
   - [x] Sunday 20:00 budget digest: the month's status (`format_status`), skipped with no budget and no receipts
   - [x] Daily 08:00 Mercadona price sync (`price_sync`, the same code as `python -m homeops.providers.mercadona`), so the 10:00 Sunday cart and any chat cart use the day's prices. Sends nothing; a failed sync (no network) is retried at the next start
   - [x] Try them now: `HOMEOPS_JOBS_NOW=1` (shell or `.env`) also runs all of them 10 s after the bot starts (the price sync takes ~3 min). Inside quiet hours the messages wait for them to end: send `/silencio no` in the test chat first. Use a test chat: the Sunday plan replaces this week's plan
-  - [ ] Low-stock reminders: need usage rates, not tracked yet
+  - [x] Daily 18:00 low-stock reminder (`low_stock`, `src/homeops/tools/stock.py`): learned from how often things are bought, not from what the family says they ate (receipts are what they reliably send)
+    - [x] Every item added to the pantry (receipt or chat) is also logged in `purchases` (migration `0009`), which outlives the pack
+    - [x] A staple is bought on 3+ different days in the last 60; its rhythm is the usual gap between buys. It is listed once that gap has passed and less than a quarter of a usual buy is left («• Leche entera (lo compráis cada ~7 días; no queda)»), for up to twice the gap (after that it is no longer bought)
+    - [x] Turned off with `/avisos reserva` like the others; plain code, no model
+    - [ ] Names are grouped as written: «leche» said in chat and «Leche entera» from a receipt count as two items
   - [x] A run missed while the laptop slept goes out on waking (up to 3 h late, once)
   - [x] While the Sunday plan is being made, messages wait for it, so the two can't overwrite each other's saved conversation
   - [x] A run missed while the bot was off goes out when it starts, up to 3 h late and once (`catch_up`; `job_runs` remembers when each job last ran)
 - [x] Multiple members per household (Telegram group support), per-member preferences (`src/homeops/bot/households.py`, `app.py`)
-  - [x] Add the bot to the family's group (BotFather privacy mode stays on). Once anyone writes there, the group is the household's chat: the three messages and the Sunday cart go to it, and neither a private chat nor another group (a test group, friends) takes it back. To move them to another group (the bot was tried in a test group first, or the family made a new one), send /start there. A group that becomes a supergroup keeps them (`chat_moved`)
+  - [x] Add the bot to the family's group (BotFather privacy mode stays on). Once anyone writes there, the group is the household's chat: the scheduled messages and the Sunday cart go to it, and neither a private chat nor another group (a test group, friends) takes it back. To move them to another group (the bot was tried in a test group first, or the family made a new one), send /start there. A group that becomes a supergroup keeps them (`chat_moved`)
   - [x] In the group the bot answers only commands, «@bot …» and replies to its messages, so «sí, mañana voy» never approves a cart. A receipt photo needs «@bot» in its caption or to be a reply to the bot
   - [x] Each sender is their own member; the meals agent is told who is writing, so «soy alérgico al marisco» goes to that person without asking their name
   - [x] Any allowed member can tap ✅ / ❌; in the group the message ends with who did («— Ana»)
   - [x] A receipt or cart waiting for ✅ follows the group when it becomes a supergroup (`chat_moved`); the chat history the router reads starts afresh
 - [x] Quiet hours and notification settings (`/avisos`, `/silencio`; `households.quiet_from`, `quiet_until`, `muted`, migration `0008`)
-  - [x] `/avisos` lists the three messages with ✅ / ❌ and the quiet hours; `/avisos presupuesto` (or `caducidad`, `plan`) turns that one off or back on, for the whole household
+  - [x] `/avisos` lists the four messages with ✅ / ❌ and the quiet hours; `/avisos presupuesto` (or `caducidad`, `plan`) turns that one off or back on, for the whole household
   - [x] Quiet hours, 22:00 to 08:00 by default: a message due inside them (a catch-up after the laptop wakes at 23:00, say) waits until they end. `/silencio 23 7` changes them, `/silencio no` removes them
   - [ ] A held message lives in the bot's memory only: a restart before the quiet hours end drops it
 

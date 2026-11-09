@@ -14,6 +14,7 @@ from homeops.db.models import (
     PantryItem,
     PriceSnapshot,
     Product,
+    Purchase,
     Unit,
 )
 from homeops.db.session import get_engine, session_scope
@@ -32,6 +33,7 @@ __all__ = [
     "PantryItem",
     "PriceSnapshot",
     "Product",
+    "Purchase",
     "Unit",
     "get_engine",
     "session_scope",
