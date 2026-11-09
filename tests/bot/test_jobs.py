@@ -63,6 +63,15 @@ def _run(session: Session, job: Any, agent: Agent | None = None) -> Chat:
     return chat
 
 
+# A Wednesday at noon: outside the default quiet hours (22:00 to 08:00)
+NOON = datetime(2026, 11, 4, 12, 0, tzinfo=jobs.TZ)
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(jobs, "_now", lambda: NOON)
+
+
 @pytest.fixture(autouse=True)
 def syncs(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     """Never call Mercadona from the tests: catch_up at 09:30 would run the 08:00 sync."""
@@ -200,3 +209,56 @@ def test_price_sync_runs_daily_and_sends_nothing(session: Session, syncs: list[i
 
     assert _run(session, jobs.price_sync).texts() == []
     assert syncs == [1]
+
+
+def test_a_message_the_family_turned_off_is_not_sent(session: Session, hid: int) -> None:
+    _expiring_yogurt(session, hid)
+    session.get_one(Household, hid).muted = ["expiry_alert"]
+    session.flush()
+
+    assert _run(session, jobs.expiry_alert).texts() == []
+
+
+class Queue:
+    """Stands in for the JobQueue: keeps what was put off and when for."""
+
+    def __init__(self) -> None:
+        self.held: list[tuple[Any, datetime]] = []
+
+    def run_once(self, callback: Any, when: datetime) -> None:
+        self.held.append((callback, when))
+
+
+def test_quiet_hours_hold_a_message_until_they_end(
+    session: Session, hid: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _expiring_yogurt(session, hid)
+    monkeypatch.setattr(jobs, "_now", lambda: NOON.replace(hour=23, minute=30))
+    chat, queue = Chat(), Queue()
+    deps = app.Deps(frozenset(), lambda b: None, reuse(session), None)  # type: ignore[arg-type, return-value]
+    context = SimpleNamespace(bot_data={"deps": deps}, bot=Bot(chat), job_queue=queue)
+
+    asyncio.run(jobs.expiry_alert(context))  # type: ignore[arg-type]
+
+    assert chat.texts() == []
+    [(held, when)] = queue.held
+    assert when == datetime(2026, 11, 5, 8, 0, tzinfo=jobs.TZ)
+    asyncio.run(held(context))
+    assert "Yogur" in chat.texts()[0]
+
+
+@pytest.mark.parametrize(
+    ("hour", "start", "end", "until"),
+    [
+        (23, 22, 8, datetime(2026, 11, 5, 8)),  # before midnight: tomorrow 08:00
+        (3, 22, 8, datetime(2026, 11, 4, 8)),  # after midnight: today 08:00
+        (12, 22, 8, None),
+        (14, 13, 16, datetime(2026, 11, 4, 16)),  # a window within the day
+        (8, 22, 8, None),  # the end hour itself is not quiet
+        (23, 0, 0, None),  # /silencio no
+    ],
+)
+def test_quiet_end(hour: int, start: int, end: int, until: datetime | None) -> None:
+    now = datetime(2026, 11, 4, hour, 30, tzinfo=jobs.TZ)
+    expected = until.replace(tzinfo=jobs.TZ) if until else None
+    assert jobs.quiet_end(now, start, end) == expected

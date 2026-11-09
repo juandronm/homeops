@@ -19,6 +19,7 @@ HELP = (
     "/despensa: lo que hay en casa\n"
     "/caduca: lo que caduca en los próximos 7 días (/caduca 3 para 3 días)\n"
     "/informe: los gastos del mes, con gráfico (/informe octubre para otro mes)\n"
+    "/avisos: qué avisos mando y cuándo me callo (/silencio 23 7 para las horas de silencio)\n"
     "/ayuda: este mensaje"
 )
 WELCOME = "👋 ¡Hola! Soy HomeOps, llevo la despensa de casa.\n\n" + HELP
@@ -55,6 +56,30 @@ NO_REPLY = "Perdona, no te he entendido. ¿Puedes decirlo de otra forma?"
 # Proactive messages (bot/jobs.py)
 SUNDAY_PLAN = "☀️ ¡Buen domingo! Os propongo el menú de la semana:"
 WEEKLY_DIGEST = "📊 Resumen de la semana"
+
+# /avisos name -> (scheduled job in bot/jobs.py, label)
+NOTICES = {
+    "caducidad": ("expiry_alert", "Caducidad, cada día a las 09:00"),
+    "plan": ("sunday_plan", "Menú y compra, el domingo a las 10:00"),
+    "presupuesto": ("budget_digest", "Presupuesto, el domingo a las 20:00"),
+}
+NOTICES_HOW = (
+    "Para apagar o encender uno: /avisos caducidad, /avisos plan o /avisos presupuesto.\n"
+    "Horas de silencio: /silencio 23 7 (de 23:00 a 07:00) o /silencio no."
+)
+QUIET_HOW = "Dime las dos horas: /silencio 23 7 (de 23:00 a 07:00), o /silencio no para quitarlas."
+
+
+def format_notices(muted: list[str], quiet_from: int, quiet_until: int) -> str:
+    rows = [f"{'❌' if job in muted else '✅'} {label}" for job, label in NOTICES.values()]
+    quiet = (
+        f"🌙 Silencio de {quiet_from:02d}:00 a {quiet_until:02d}:00: "
+        "lo que toque entonces llega al acabar"
+        if quiet_from != quiet_until
+        else "🌙 Sin horas de silencio"
+    )
+    return "\n".join(["🔔 Avisos", *rows, quiet, "", NOTICES_HOW])
+
 
 # Lines added to the agent's conversation so the model knows what the buttons did
 RECEIPT_NOTE = "He leído un ticket de {store} con {count} productos; espero tu confirmación."

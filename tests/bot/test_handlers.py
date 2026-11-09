@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from homeops.agents.inventory import InventoryAgent, PendingReceipt
 from homeops.bot import app, messages
-from homeops.db import Location, PantryItem, Unit
+from homeops.db import Household, Location, PantryItem, Unit
 from homeops.vision.receipt import ParsedReceipt, ReceiptLine, ReceiptParse
 from tests.agents.test_inventory_agent import reuse
 from tests.fake_llm import ScriptedModel, call, tools
@@ -400,3 +400,33 @@ def test_pantry_and_expiring_commands(bot: Harness) -> None:
     assert (bot.chat.last().text or "").startswith("🥫 Despensa\n• Leche entera — 2 l")
     bot.send(app.expiring, args=["100"])
     assert (bot.chat.last().text or "").startswith("⏰ Caduca en los próximos 100 días:")
+
+
+def _home(session: Session) -> Household:
+    return session.scalars(select(Household)).one()
+
+
+def test_avisos_lists_and_toggles_a_message(bot: Harness) -> None:
+    bot.send(app.notices)
+    assert "✅ Presupuesto" in bot.chat.last().text  # type: ignore[operator]
+
+    bot.send(app.notices, args=["presupuesto"])
+    assert "❌ Presupuesto" in bot.chat.last().text  # type: ignore[operator]
+    assert _home(bot.session).muted == ["budget_digest"]
+
+    bot.send(app.notices, args=["presupuesto"])
+    assert _home(bot.session).muted == []
+
+
+def test_silencio_sets_or_removes_the_quiet_hours(bot: Harness) -> None:
+    bot.send(app.quiet_hours, args=["23", "7"])
+    home = _home(bot.session)
+    assert (home.quiet_from, home.quiet_until) == (23, 7)
+    assert "23:00 a 07:00" in bot.chat.last().text  # type: ignore[operator]
+
+    bot.send(app.quiet_hours, args=["25", "7"])
+    assert bot.chat.last().text == messages.QUIET_HOW
+    assert (home.quiet_from, home.quiet_until) == (23, 7)
+
+    bot.send(app.quiet_hours, args=["no"])
+    assert (home.quiet_from, home.quiet_until) == (0, 0)
