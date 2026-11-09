@@ -53,7 +53,7 @@ def _scheduled() -> list[Any]:
 def test_the_jobs_are_scheduled(jobs_now: Callable[[str], None]) -> None:
     jobs_now("0")
     scheduled = {j.name: j for j in _scheduled()}
-    daily_jobs = ("expiry_alert", "sunday_plan", "budget_digest", "price_sync")
+    daily_jobs = ("expiry_alert", "sunday_plan", "budget_digest", "price_sync", "low_stock_alert")
     assert set(scheduled) == {*daily_jobs, "catch_up"}
     # a run missed while the laptop slept still goes out when it wakes
     daily = [scheduled[n] for n in daily_jobs]

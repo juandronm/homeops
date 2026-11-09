@@ -4,6 +4,7 @@
 - Sunday 10:00: a meal plan for the week and its priced cart, with ✅ / ❌
 - Sunday 20:00: how the month's budget is going
 - every day 08:00: Mercadona prices synced into Postgres (sends nothing)
+- every day 18:00: the staples bought on a rhythm that are (nearly) gone
 
 A run missed while the bot was off goes out when it starts, up to 3 h late (`catch_up`).
 Each household can turn a message off (/avisos) and set quiet hours (/silencio): a message
@@ -32,6 +33,7 @@ from homeops.db.models import Household, JobRun
 from homeops.providers import mercadona
 from homeops.tools.finance import budget_status, format_status
 from homeops.tools.pantry import GetExpiringArgs, get_expiring
+from homeops.tools.stock import low_stock
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +94,7 @@ async def _deliver(
         await action()
 
     assert context.job_queue is not None
-    context.job_queue.run_once(held, wait)
+    context.job_queue.run_once(held, wait, job_kwargs=LATE_OK)  # laptop asleep at the end
     logger.info("quiet hours: message held until %s", wait)
 
 
@@ -114,6 +116,22 @@ async def expiry_alert(context: Context) -> None:
             return [
                 (chat, msg.format_expiring(items, EXPIRY_DAYS), wait)
                 for chat, items, wait in found
+                if items
+            ]
+
+    for chat, text, wait in await asyncio.to_thread(texts):
+        await _deliver(context, wait, partial(_send, context, chat, text))
+
+
+async def low_stock_alert(context: Context) -> None:
+    deps = _deps(context)
+
+    def texts() -> list[tuple[int, str, datetime | None]]:
+        with deps.sessions() as session:
+            return [
+                (chat, msg.format_low_stock(items), wait)
+                for hid, chat, wait in _homes(session, low_stock_alert)
+                for items in [low_stock(session, hid)]
                 if items
             ]
 
@@ -189,6 +207,7 @@ JOBS: list[tuple[Job, time, tuple[int, ...]]] = [
     (sunday_plan, time(10, 0, tzinfo=TZ), (SUNDAY,)),
     (budget_digest, time(20, 0, tzinfo=TZ), (SUNDAY,)),
     (price_sync, time(8, 0, tzinfo=TZ), tuple(range(7))),
+    (low_stock_alert, time(18, 0, tzinfo=TZ), tuple(range(7))),
 ]
 
 

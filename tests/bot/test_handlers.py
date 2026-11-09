@@ -424,8 +424,9 @@ def test_silencio_sets_or_removes_the_quiet_hours(bot: Harness) -> None:
     assert (home.quiet_from, home.quiet_until) == (23, 7)
     assert "23:00 a 07:00" in bot.chat.last().text  # type: ignore[operator]
 
-    bot.send(app.quiet_hours, args=["25", "7"])
-    assert bot.chat.last().text == messages.QUIET_HOW
+    for bad in (["25", "7"], ["²", "7"]):  # "²" passes isdigit() but not int()
+        bot.send(app.quiet_hours, args=bad)
+        assert bot.chat.last().text == messages.QUIET_HOW
     assert (home.quiet_from, home.quiet_until) == (23, 7)
 
     bot.send(app.quiet_hours, args=["no"])

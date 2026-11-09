@@ -167,6 +167,21 @@ class PantryItem(TimestampMixin, Base):
     product: Mapped[Product | None] = relationship()
 
 
+class Purchase(Base):
+    """Something added to the pantry (receipt or chat), kept after it is used up:
+    how often the household buys it (tools/stock.py)."""
+
+    __tablename__ = "purchases"
+    __table_args__ = (Index("ix_purchases_household_id_bought_on", "household_id", "bought_on"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    household_id: Mapped[int] = mapped_column(ForeignKey("households.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(200))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(10, 3))
+    unit: Mapped[Unit] = mapped_column(_str_enum(Unit, "purchase_unit"))
+    bought_on: Mapped[date]
+
+
 class MealPlan(TimestampMixin, Base):
     """A week of lunches and dinners proposed by the meals agent."""
 

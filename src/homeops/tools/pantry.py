@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from homeops.db.models import Household, Location, PantryItem, Unit
+from homeops.db.models import Household, Location, PantryItem, Purchase, Unit
 from homeops.tools.expiry import Classifier, EstimateExpiryArgs, estimate_expiry
 from homeops.tools.matching import matches, same_name
 from homeops.units import compatible, convert
@@ -262,6 +262,16 @@ def add_items(
             existing.append(same)
         if same not in touched:
             touched.append(same)
+        # kept after the pack is used up: how often it is bought (tools/stock.py)
+        session.add(
+            Purchase(
+                household_id=household_id,
+                name=_capitalise(new.name),
+                quantity=quantity,
+                unit=new.unit,
+                bought_on=bought,
+            )
+        )
 
     session.flush()
     return AddItemsResult(items=[_view(item, today) for item in touched])
