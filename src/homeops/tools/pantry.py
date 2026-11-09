@@ -323,7 +323,8 @@ def consume_item(
 def remove_item(
     session: Session, household_id: int, args: RemoveItemArgs, today: date | None = None
 ) -> RemoveResult:
-    """Delete every pack of the matching item."""
+    """Delete every pack of the matching item, and today's purchase of it: removed the day
+    it was added, it was most likely added by mistake, not bought (tools/stock.py)."""
     today = today or household_today(session, household_id)
     match = _find(session, household_id, args.name)
     if not match.rows:
@@ -333,6 +334,12 @@ def remove_item(
     removed = [_view(row, today) for row in match.rows]
     for row in match.rows:
         session.delete(row)
+    bought_today = session.scalars(
+        select(Purchase).where(Purchase.household_id == household_id, Purchase.bought_on == today)
+    )
+    for purchase in bought_today:
+        if same_name(purchase.name, match.rows[0].name):
+            session.delete(purchase)
     session.flush()
     return RemoveResult(status="removed", removed=removed)
 

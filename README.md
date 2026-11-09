@@ -459,7 +459,7 @@ homeops/
   - [x] Daily 08:00 Mercadona price sync (`price_sync`, the same code as `python -m homeops.providers.mercadona`), so the 10:00 Sunday cart and any chat cart use the day's prices. Sends nothing; a failed sync (no network) is retried at the next start
   - [x] Try them now: `HOMEOPS_JOBS_NOW=1` (shell or `.env`) also runs all of them 10 s after the bot starts (the price sync takes ~3 min). Inside quiet hours the messages wait for them to end: send `/silencio no` in the test chat first. Use a test chat: the Sunday plan replaces this week's plan
   - [x] Daily 18:00 low-stock reminder (`low_stock`, `src/homeops/tools/stock.py`): learned from how often things are bought, not from what the family says they ate (receipts are what they reliably send)
-    - [x] Every item added to the pantry (receipt or chat) is also logged in `purchases` (migration `0009`), which outlives the pack
+    - [x] Every item added to the pantry (receipt or chat) is also logged in `purchases` (migration `0009`), which outlives the pack. Removing an item the same day it was added drops that purchase too (most likely added by mistake)
     - [x] A staple is bought on 3+ different days in the last 60; its rhythm is the usual gap between buys. It is listed once that gap has passed and less than a quarter of a usual buy is left («• Leche entera (lo compráis cada ~7 días; no queda)»), for up to twice the gap (after that it is no longer bought)
     - [x] Turned off with `/avisos reserva` like the others; plain code, no model
     - [ ] Names are grouped as written: «leche» said in chat and «Leche entera» from a receipt count as two items

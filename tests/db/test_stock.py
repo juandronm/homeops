@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from homeops.db import Household, PantryItem, Purchase, Unit
-from homeops.tools.pantry import AddItemsArgs, NewItem, add_items
+from homeops.tools.pantry import AddItemsArgs, NewItem, RemoveItemArgs, add_items, remove_item
 from homeops.tools.stock import low_stock
 
 pytestmark = pytest.mark.db
@@ -91,3 +91,13 @@ def test_adding_items_logs_a_purchase_that_outlives_the_pack(session: Session, h
         Unit.L,
         TODAY,
     )
+
+
+def test_removing_on_the_day_it_was_added_drops_the_purchase(session: Session, hid: int) -> None:
+    _bought(session, hid, 8)  # an earlier, real buy stays
+    items = [NewItem(name="leche entera", quantity=2, unit=Unit.L)]
+    add_items(session, hid, AddItemsArgs(items=items), today=TODAY)
+
+    remove_item(session, hid, RemoveItemArgs(name="leche entera"), today=TODAY)
+
+    assert [p.bought_on for p in session.scalars(select(Purchase))] == [TODAY - timedelta(days=8)]
