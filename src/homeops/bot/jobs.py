@@ -92,7 +92,7 @@ async def _deliver(
         await action()
 
     assert context.job_queue is not None
-    context.job_queue.run_once(held, wait)
+    context.job_queue.run_once(held, wait, job_kwargs=LATE_OK)  # laptop asleep at the end
     logger.info("quiet hours: message held until %s", wait)
 
 

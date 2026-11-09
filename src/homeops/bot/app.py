@@ -281,7 +281,7 @@ async def quiet_hours(update: Update, context: Context) -> None:
     args = [a.lower() for a in context.args or []]
     if args == ["no"]:
         hours = (0, 0)
-    elif len(args) == 2 and all(a.isdigit() and int(a) <= 23 for a in args):
+    elif len(args) == 2 and all(a.isdecimal() and int(a) <= 23 for a in args):
         hours = (int(args[0]), int(args[1]))
     else:
         assert update.effective_message is not None

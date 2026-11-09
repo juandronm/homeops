@@ -224,9 +224,11 @@ class Queue:
 
     def __init__(self) -> None:
         self.held: list[tuple[Any, datetime]] = []
+        self.kwargs: dict[str, Any] = {}
 
-    def run_once(self, callback: Any, when: datetime) -> None:
+    def run_once(self, callback: Any, when: datetime, job_kwargs: dict[str, Any]) -> None:
         self.held.append((callback, when))
+        self.kwargs = job_kwargs
 
 
 def test_quiet_hours_hold_a_message_until_they_end(
@@ -243,6 +245,7 @@ def test_quiet_hours_hold_a_message_until_they_end(
     assert chat.texts() == []
     [(held, when)] = queue.held
     assert when == datetime(2026, 11, 5, 8, 0, tzinfo=jobs.TZ)
+    assert queue.kwargs == jobs.LATE_OK  # still sent if the laptop wakes after 08:00
     asyncio.run(held(context))
     assert "Yogur" in chat.texts()[0]
 

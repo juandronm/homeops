@@ -456,7 +456,7 @@ homeops/
   - [x] Sunday 10:00 meal-plan proposal: asks HomeOps «planifica la semana» then «prepara la compra» in the household's chat, so the cart arrives with ✅ / ❌ like one asked for. Skipped while a receipt or cart is still waiting for an answer
   - [x] Sunday 20:00 budget digest: the month's status (`format_status`), skipped with no budget and no receipts
   - [x] Daily 08:00 Mercadona price sync (`price_sync`, the same code as `python -m homeops.providers.mercadona`), so the 10:00 Sunday cart and any chat cart use the day's prices. Sends nothing; a failed sync (no network) is retried at the next start
-  - [x] Try them now: `HOMEOPS_JOBS_NOW=1` (shell or `.env`) also runs all of them 10 s after the bot starts (the price sync takes ~3 min). Use a test chat: the Sunday plan replaces this week's plan
+  - [x] Try them now: `HOMEOPS_JOBS_NOW=1` (shell or `.env`) also runs all of them 10 s after the bot starts (the price sync takes ~3 min). Inside quiet hours the messages wait for them to end: send `/silencio no` in the test chat first. Use a test chat: the Sunday plan replaces this week's plan
   - [ ] Low-stock reminders: need usage rates, not tracked yet
   - [x] A run missed while the laptop slept goes out on waking (up to 3 h late, once)
   - [x] While the Sunday plan is being made, messages wait for it, so the two can't overwrite each other's saved conversation
