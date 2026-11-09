@@ -537,21 +537,25 @@ async def cart_button(update: Update, context: Context) -> None:
 
 
 async def chat_moved(update: Update, context: Context) -> None:
-    """A group that becomes a supergroup gets a new id: move the household's chat with it.
-
-    shortcut: the conversation (and a cart waiting in it) stays under the old id; carry the
-    thread over if that ever bites.
+    """A group that becomes a supergroup gets a new id: move the household's chat with it,
+    and the receipt or cart waiting for ✅ (the chat history the router reads starts afresh).
     """
     message = update.effective_message
     if message is None or not message.migrate_to_chat_id:
         return  # the new group's twin message (migrate_from_chat_id)
-    old, new, sessions = message.chat_id, message.migrate_to_chat_id, _deps(context).sessions
+    old, new, deps = message.chat_id, message.migrate_to_chat_id, _deps(context)
 
     def move() -> None:
-        with sessions() as session:
+        with deps.sessions() as session:
             move_chat(session, old=old, new=new)
+        before, after = thread_for(old), thread_for(new)
+        if receipt := deps.agent.pending(before):
+            deps.agent.set_pending(after, receipt)
+        if deps.carts is not None and (cart := deps.carts.pending_cart(before)):
+            deps.carts.set_cart(after, cart)
 
-    await asyncio.to_thread(move)
+    async with deps.chat_lock:
+        await asyncio.to_thread(move)
 
 
 # --------------------------------------------------------------------- app

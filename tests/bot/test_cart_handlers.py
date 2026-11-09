@@ -1,11 +1,15 @@
 """The bot's cart buttons and «sí» / «no», with an in-memory cart store and real Postgres."""
 
+import asyncio
 from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from homeops.agents.inventory import PendingReceipt
 from homeops.bot import app, messages
 from homeops.db import Budget, Cart, Expense, Household, Unit
 from homeops.tools.finance import MONTHS
@@ -164,3 +168,40 @@ def test_the_report_command_sends_text_then_a_chart(session: Session) -> None:
     *_, text, chart = bot.chat.sent.values()
     assert (text.text or "").startswith("📊 Informe de ")
     assert chart.photo and chart.photo[0].startswith(b"\x89PNG")
+
+
+class Threads:
+    """Pending receipt and cart per thread, like HomeOps' checkpointer."""
+
+    def __init__(self) -> None:
+        self.receipts: dict[str, PendingReceipt | None] = {}
+        self.carts: dict[str, PendingCart | None] = {}
+
+    def pending(self, thread: str) -> PendingReceipt | None:
+        return self.receipts.get(thread)
+
+    def set_pending(
+        self, thread: str, pending: PendingReceipt | None, *, note: str | None = None
+    ) -> None:
+        self.receipts[thread] = pending
+
+    def pending_cart(self, thread: str) -> PendingCart | None:
+        return self.carts.get(thread)
+
+    def set_cart(self, thread: str, cart: PendingCart | None, *, note: str | None = None) -> None:
+        self.carts[thread] = cart
+
+
+def test_a_cart_waiting_in_a_group_follows_it_to_the_supergroup(session: Session) -> None:
+    bot, carts = _bot(session)
+    threads = Threads()
+    threads.carts[app.thread_for(-100)] = carts.cart
+    deps = bot.context.bot_data["deps"]
+    deps.agent = deps.carts = threads
+    message = SimpleNamespace(chat_id=-100, migrate_to_chat_id=-1001)
+    moved: Any = app.chat_moved  # takes the fakes in place of Telegram's objects
+
+    asyncio.run(moved(SimpleNamespace(effective_message=message), bot.context))
+
+    assert threads.pending_cart(app.thread_for(-1001)) == carts.cart
+    assert threads.pending(app.thread_for(-1001)) is None  # no receipt was waiting

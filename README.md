@@ -464,7 +464,7 @@ homeops/
   - [x] In the group the bot answers only commands, «@bot …» and replies to its messages, so «sí, mañana voy» never approves a cart. A receipt photo needs «@bot» in its caption or to be a reply to the bot
   - [x] Each sender is their own member; the meals agent is told who is writing, so «soy alérgico al marisco» goes to that person without asking their name
   - [x] Any allowed member can tap ✅ / ❌; in the group the message ends with who did («— Ana»)
-  - [ ] The conversation stays under the old id when a group becomes a supergroup (a waiting cart must be asked for again)
+  - [x] A receipt or cart waiting for ✅ follows the group when it becomes a supergroup (`chat_moved`); the chat history the router reads starts afresh
 - [ ] Quiet hours and notification settings
 
 **Exit:** with no user prompt, the household chat gets a Sunday plan + cart proposal and a mid-week expiry nudge.
