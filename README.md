@@ -452,7 +452,7 @@ homeops/
 
 ### Phase 5 — Proactivity & multi-member households (week 9)
 
-- [ ] Scheduler jobs (`src/homeops/bot/jobs.py`): python-telegram-bot's JobQueue (APScheduler underneath) inside the running bot, Europe/Madrid time
+- [x] Scheduler jobs (`src/homeops/bot/jobs.py`): python-telegram-bot's JobQueue (APScheduler underneath) inside the running bot, Europe/Madrid time
   - [x] Daily 09:00 expiry alert: what expires in the next 2 days, or expired in the last 3 (older is not repeated every morning); nothing sent when nothing does
   - [x] Sunday 10:00 meal-plan proposal: asks HomeOps «planifica la semana» then «prepara la compra» in the household's chat, so the cart arrives with ✅ / ❌ like one asked for. Skipped while a receipt or cart is still waiting for an answer
   - [x] Sunday 20:00 budget digest: the month's status (`format_status`), skipped with no budget and no receipts
@@ -473,11 +473,11 @@ homeops/
   - [x] Any allowed member can tap ✅ / ❌; in the group the message ends with who did («— Ana»)
   - [x] A receipt or cart waiting for ✅ follows the group when it becomes a supergroup (`chat_moved`); the chat history the router reads starts afresh
 - [x] Quiet hours and notification settings (`/avisos`, `/silencio`; `households.quiet_from`, `quiet_until`, `muted`, migration `0008`)
-  - [x] `/avisos` lists the four messages with ✅ / ❌ and the quiet hours; `/avisos presupuesto` (or `caducidad`, `plan`) turns that one off or back on, for the whole household
+  - [x] `/avisos` lists the five messages with ✅ / ❌ and the quiet hours; `/avisos presupuesto` (or `caducidad`, `plan`) turns that one off or back on, for the whole household
   - [x] Quiet hours, 22:00 to 08:00 by default: a message due inside them (a catch-up after the laptop wakes at 23:00, say) waits until they end. `/silencio 23 7` changes them, `/silencio no` removes them
   - [ ] A held message lives in the bot's memory only: a restart before the quiet hours end drops it
 
-**Exit:** with no user prompt, the household chat gets a Sunday plan + cart proposal and a mid-week expiry nudge.
+**Exit:** with no user prompt, the household chat gets a Sunday plan + cart proposal and a mid-week expiry nudge. ✅ Passed on the real household chat with `HOMEOPS_JOBS_NOW=1` (10 Nov 2026): the scheduled messages and the Sunday cart with ✅ / ❌ arrived with nobody asking.
 
 ### Phase 6 — Evals, observability & hardening (weeks 10–11)
 
