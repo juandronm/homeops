@@ -157,14 +157,21 @@ def _used(name: str, plan: WeekPlan) -> bool:
 
 # ------------------------------------------------------------------- prompt
 
-PROMPT = """\
-Plan lunch (comida) and dinner (cena) for the next 7 days for a family in Spain.
-Day 1 is today, {weekday} {today}.
-Simple Spanish home cooking, 14 different dishes. Balance the week like a Spanish home menu:
+# Also what the eval's judge marks plans against (evals/benchmarks/meal_plans.py)
+MENU_RULES = """\
 - lunches: legumes twice, rice once, pasta once, meat twice, fish once
 - dinners: lighter; vegetables or a cream soup, eggs, fish, chicken or turkey, salads;
   no main protein on two dinners in a row
+"""
 
+PROMPT = (
+    """\
+Plan lunch (comida) and dinner (cena) for the next 7 days for a family in Spain.
+Day 1 is today, {weekday} {today}.
+Simple Spanish home cooking, 14 different dishes. Balance the week like a Spanish home menu:
+"""
+    + MENU_RULES
+    + """
 Food that expires soon. Use each of these, on or before the day it expires:
 {expiring}
 Other food at home, to use where it fits:
@@ -181,6 +188,7 @@ mayonnaise has egg). Avoid foods they dislike and respect their diets.
 For each meal give the dish name and EVERY ingredient it needs in Spanish, whether at
 home or not ("Espaguetis con tomate" -> espaguetis, tomate triturado, ajo, aceite de oliva).
 Reply with JSON only."""
+)
 
 
 def _family(members: list[MemberView]) -> str:
