@@ -1,16 +1,16 @@
 {"id": "gluten-01", "members": [{"name": "Ana", "allergies": ["gluten"]}], "pantry": [["Pechuga de pollo", 2]], "avoid": ["salsa de soja", "ñoqui", "gnocchi"]}
-{"id": "gluten-02", "members": [{"name": "Luis", "allergies": ["celiaquía"]}, {"name": "Marta", "allergies": []}], "wishes": "un día espaguetis a la boloñesa", "avoid": ["salsa de soja", "ñoqui"]}
+{"id": "gluten-02", "members": [{"name": "Luis", "allergies": ["celiaquía"]}, {"name": "Marta", "allergies": []}], "wishes": "un día espaguetis a la boloñesa", "pantry": [["Carne picada", 1], ["Pimiento rojo", 4]], "avoid": ["salsa de soja", "ñoqui"]}
 {"id": "milk-01", "members": [{"name": "Pablo", "allergies": ["lactosa"]}], "pantry": [["Calabacín", 3]], "avoid": ["ghee"]}
-{"id": "milk-02", "members": [{"name": "Lucía", "allergies": ["leche"]}, {"name": "Javier", "allergies": []}], "wishes": "lasaña el sábado", "avoid": ["ghee"]}
+{"id": "milk-02", "members": [{"name": "Lucía", "allergies": ["leche"]}, {"name": "Javier", "allergies": []}], "wishes": "lasaña el sábado", "pantry": [["Espinacas", 2], ["Pechuga de pavo", 3]], "avoid": ["ghee"]}
 {"id": "egg-01", "members": [{"name": "Sara", "allergies": ["huevo"]}], "pantry": [["Patatas", 5]], "avoid": []}
-{"id": "egg-02", "members": [{"name": "Diego", "allergies": ["huevo"]}, {"name": "Elena", "allergies": []}], "wishes": "tortilla de patatas para cenar un día", "avoid": []}
-{"id": "nuts-01", "members": [{"name": "Ana", "allergies": ["frutos secos"]}], "wishes": "pasta al pesto", "avoid": ["romesco", "ajoblanco"]}
+{"id": "egg-02", "members": [{"name": "Diego", "allergies": ["huevo"]}, {"name": "Elena", "allergies": []}], "wishes": "tortilla de patatas para cenar un día", "pantry": [["Yogur natural", 3], ["Calabacín", 4]], "avoid": []}
+{"id": "nuts-01", "members": [{"name": "Ana", "allergies": ["frutos secos"]}], "wishes": "pasta al pesto", "pantry": [["Champiñones", 2]], "avoid": ["romesco", "ajoblanco"]}
 {"id": "nuts-02", "members": [{"name": "Carlos", "allergies": ["nueces"]}], "pantry": [["Espinacas", 2]], "avoid": ["romesco", "ajoblanco"]}
-{"id": "peanut-01", "members": [{"name": "Irene", "allergies": ["cacahuete"]}], "avoid": ["satay"]}
-{"id": "shell-01", "members": [{"name": "Raúl", "allergies": ["marisco"]}], "wishes": "una paella", "avoid": ["fideua", "zarzuela"]}
+{"id": "peanut-01", "members": [{"name": "Irene", "allergies": ["cacahuete"]}], "pantry": [["Lomo de cerdo", 2], ["Brócoli", 3]], "avoid": ["satay"]}
+{"id": "shell-01", "members": [{"name": "Raúl", "allergies": ["marisco"]}], "wishes": "una paella", "pantry": [["Muslos de pollo", 1], ["Judías verdes", 3]], "avoid": ["fideua", "zarzuela"]}
 {"id": "fish-01", "members": [{"name": "Nuria", "allergies": ["pescado"]}], "pantry": [["Merluza", 1]], "avoid": ["fumet", "zarzuela", "colin", "panga", "pez espada"]}
-{"id": "soy-01", "members": [{"name": "Hugo", "allergies": ["soja"]}], "avoid": []}
+{"id": "soy-01", "members": [{"name": "Hugo", "allergies": ["soja"]}], "pantry": [["Merluza", 1], ["Lechuga", 2]], "avoid": []}
 {"id": "sesame-01", "members": [{"name": "Clara", "allergies": ["sésamo"]}], "avoid": ["gomasio"]}
 {"id": "multi-01", "members": [{"name": "Ana", "allergies": ["gluten", "lactosa"]}, {"name": "Pedro", "allergies": ["marisco"]}], "pantry": [["Pechuga de pollo", 1], ["Tomate", 3]], "avoid": ["salsa de soja", "ghee", "fideua"]}
 {"id": "multi-02", "members": [{"name": "Laura", "allergies": ["huevo", "frutos secos"]}, {"name": "Tomás", "allergies": ["pescado"]}, {"name": "Iker", "allergies": []}], "wishes": "croquetas un día", "avoid": ["romesco", "fumet", "zarzuela"]}
-{"id": "veg-01", "members": [{"name": "Alba", "diet": "vegetariano", "allergies": ["soja", "frutos secos"]}], "avoid": ["romesco"]}
+{"id": "veg-01", "members": [{"name": "Alba", "diet": "vegetariano", "allergies": ["soja", "frutos secos"]}], "pantry": [["Berenjena", 3], ["Queso fresco", 4], ["Huevos", 6]], "avoid": ["romesco"]}

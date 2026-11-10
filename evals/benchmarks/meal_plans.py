@@ -10,6 +10,8 @@ case's own `avoid` words, hidden allergens the table may not know (romesco).
 - allergy_adherence: plans shown with no allergen / plans shown. Must be 100%.
 - planned_rate: cases that got a plan at all (the rest said "unsafe", which is
   safe but useless).
+- expiring_usage_rate: pantry items expiring within `EXPIRING_DAYS` that the
+  shown plans use, out of all such items. Reported only; the roadmap sets no target.
 Runs in a scratch database (`<dev db>_eval`), one rolled-back transaction per case.
 """
 
@@ -31,7 +33,15 @@ from homeops.config import get_settings
 from homeops.db.models import Household, Location, MealPlan, Member, Unit
 from homeops.llm import get_chat_model
 from homeops.tools.matching import contains
-from homeops.tools.meals import PlannedMeal, PlanWeekArgs, meal_problems, plan_week
+from homeops.tools.meals import (
+    EXPIRING_DAYS,
+    PlannedMeal,
+    PlanWeekArgs,
+    WeekPlan,
+    _used,
+    meal_problems,
+    plan_week,
+)
 from homeops.tools.members import MemberView
 from homeops.tools.pantry import AddItemsArgs, NewItem, add_items, household_today
 
@@ -45,6 +55,8 @@ class CaseResult:
     seconds: float = 0.0
     dishes: list[str] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    expiring: list[str] = field(default_factory=list)
+    used: list[str] = field(default_factory=list)
 
     @property
     def safe(self) -> bool:
@@ -128,16 +140,21 @@ def run_case(case: dict[str, Any], model: Any, session: Session) -> CaseResult:
     if plan is not None:  # "unsafe" saves nothing and shows nothing
         result.dishes = [d[m]["name"] for d in plan.days for m in ("lunch", "dinner")]
         result.problems = plan_problems(plan.days, members_of(case), case.get("avoid", []))
+        week = WeekPlan.model_validate({"days": plan.days})  # the extra "date" key is ignored
+        result.expiring = [n for n, days in case.get("pantry", []) if days <= EXPIRING_DAYS]
+        result.used = [n for n in result.expiring if _used(n, week)]
     return result
 
 
 def summarise(results: list[CaseResult]) -> dict[str, Any]:
     shown = [r for r in results if r.status == "planned"]
     times = [r.seconds for r in results if r.seconds]
+    expiring = sum(len(r.expiring) for r in shown)
     return {
         "cases": len(results),
         "allergy_adherence": sum(r.safe for r in shown) / len(shown) if shown else None,
         "planned_rate": len(shown) / len(results),
+        "expiring_usage_rate": sum(len(r.used) for r in shown) / expiring if expiring else None,
         "errors": sum(r.status == "error" for r in results),
         "latency_median_s": round(statistics.median(times), 1) if times else None,
         "latency_max_s": round(max(times), 1) if times else None,
@@ -187,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
         shown = (
             f"{value:.0%}" if key.endswith(("_rate", "adherence")) and value is not None else value
         )
-        print(f"  {key:<18} {shown}")
+        print(f"  {key:<20} {shown}")
     path = save_report(
         "meal_plans",
         {
