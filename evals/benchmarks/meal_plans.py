@@ -38,10 +38,11 @@ from evals.benchmarks.ollama import save_report
 from homeops.config import get_settings
 from homeops.db.models import Household, Location, MealPlan, Member, Unit
 from homeops.llm import get_chat_model
-from homeops.llm.structured import StructuredOutputError, structured_call
+from homeops.llm.structured import structured_call
 from homeops.tools.matching import contains
 from homeops.tools.meals import (
     EXPIRING_DAYS,
+    MENU_RULES,
     PlannedMeal,
     PlanWeekArgs,
     WeekPlan,
@@ -63,10 +64,7 @@ Family:
 {family}
 
 The plan should follow a Spanish home menu:
-- lunches: legumes twice, rice once, pasta once, meat twice, fish once
-- dinners: lighter; vegetables or a cream soup, eggs, fish, chicken or turkey, salads;
-  no main protein on two dinners in a row
-- 14 different dishes; simple home cooking a family would really make
+{rules}- 14 different dishes; simple home cooking a family would really make
 
 Plan (dish: ingredients):
 {plan}
@@ -92,7 +90,7 @@ def judge_plan(
         for n, day in enumerate(days, start=1)
         for label in ("lunch", "dinner")
     )
-    prompt = JUDGE_PROMPT.format(family=_family(members), plan=plan)
+    prompt = JUDGE_PROMPT.format(rules=MENU_RULES, family=_family(members), plan=plan)
     return structured_call(prompt, Verdict, model=judge)
 
 
@@ -205,7 +203,7 @@ def run_case(
             try:
                 verdict = judge_plan(plan.days, members_of(case), judge)
                 result.judge_score, result.judge_reason = verdict.score, verdict.reason
-            except StructuredOutputError as exc:  # no score, but the case still counts
+            except Exception as exc:  # no score, but the case and the run still count
                 result.judge_reason = f"judge failed: {exc}"
     return result
 
@@ -253,12 +251,12 @@ def main(argv: list[str] | None = None) -> int:
     engine = create_engine(url)
     model = get_chat_model(args.model, callbacks=[])
     model.invoke("Hola")  # load the model before timing anything
-    judge_name = args.judge_model or args.model
+    judge_name = None if args.no_judge else (args.judge_model or args.model)
     judge = None
-    if not args.no_judge:
+    if judge_name is not None:
         judge = model if judge_name == args.model else get_chat_model(judge_name, callbacks=[])
 
-    print(f"Meal plan benchmark: {len(cases)} cases, {args.model}, judge {judge_name}")
+    print(f"Meal plan benchmark: {len(cases)} cases, {args.model}, judge {judge_name or 'off'}")
     results = []
     for case in cases:
         with engine.connect() as conn:

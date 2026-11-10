@@ -8,6 +8,7 @@ from evals.benchmarks.meal_plans import (
     plan_problems,
     summarise,
 )
+from homeops.tools.meals import MENU_RULES
 from tests.fake_llm import ScriptedModel
 
 
@@ -67,5 +68,6 @@ def test_the_judge_sees_every_dish_and_the_family_and_its_score_is_averaged() ->
     prompt = judge.seen[0][0].content
     assert "Lasaña: pasta, carne picada" in prompt and "Sopa de verduras" in prompt
     assert "Lucía" in prompt and "leche" in prompt
+    assert MENU_RULES in prompt  # marked against the same rules the planner gets
     shown = [CaseResult("a", "planned", judge_score=2), CaseResult("b", "planned", judge_score=5)]
     assert summarise(shown)["judge_score_mean"] == 3.5
