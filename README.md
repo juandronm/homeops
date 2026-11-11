@@ -486,7 +486,8 @@ homeops/
   - [x] Supervisor routing accuracy (≥ 100 labelled requests): 106 messages, now with a cart waiting, finance follow-ups and words that point the wrong way («gasté harina» is the pantry, «¿cuánto cuesta el carrito?» is meals)
   - [x] Meal plans: hard-constraint adherence (allergies = 100%), expiring-item usage rate, LLM-as-judge quality score (local judge model): `uv run python -m evals.benchmarks.meal_plans` (16 households, each plan checked dish by dish against the allergen table and the case's own hidden allergens)
   - [x] Product matching: precision@1 against a labelled set (Phase 3, 30 items)
-- [ ] `evals/run_evals.py` in CI with regression thresholds
+- [x] `evals/run_evals.py` with regression thresholds: `uv run python -m evals.run_evals [--skip meal_plans,…]` runs every benchmark against its own threshold (~30 min) and prints a report card per agent; exits 1 if any fails or crashes
+  - [x] CI runners have no GPU, so the model runs stay on the laptop; CI runs the scorers' unit tests (`tests/evals/`), so a broken metric fails the PR
 - [ ] Langfuse dashboards: latency, tokens, failures per agent
 - [ ] Prompt-injection defence for untrusted inputs (receipt text, scraped product data): treat them as data, never instructions
 - [ ] Rate limiting, input size limits, error handling and retries
@@ -508,7 +509,7 @@ homeops/
 | --- | --- |
 | Item recall / precision | 99.3% (296/298; r29 lost 2 lines and its sums disagreed) / 100% (nothing invented) |
 | Store, date, total | 100% |
-| Pantry quantity right | 92% (clean 93%, photo 91%); most misses are «PATATA 3KG» bags read as a different weight |
+| Pantry quantity right | 92% (clean 93%, photo 91%); the most common miss is «PATATA 3KG» bags read as a different weight (8 of 24) |
 | Line price right | 97% |
 | Food vs non-food | 99% |
 | Wrong quantities marked ❓ for the user | 82% |
@@ -589,6 +590,7 @@ uv run python -m evals.benchmarks.routing           # supervisor routing on 106 
 uv run python -m evals.benchmarks.product_matching  # list item -> Mercadona product, 30 items (>= 90%; needs a synced catalogue)
 uv run python -m evals.benchmarks.meal_plans        # 16 households: allergies must be 100%, plus a qwen3:8b judge score (~15 min)
 uv run python -m evals.benchmarks.model_swap        # text <-> vision swap time
+uv run python -m evals.run_evals                    # every benchmark (+ receipts) but model_swap, then one report card (~30 min)
 
 # 6a. Create the database tables
 uv run alembic upgrade head
