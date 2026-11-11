@@ -489,7 +489,11 @@ homeops/
   - [x] Finance agent: `uv run python -m evals.benchmarks.finance_agent` (16 budget messages: the tool it calls and the budget rows it leaves; «100 € para limpieza» or a budget with no amount must save nothing)
 - [x] `evals/run_evals.py` with regression thresholds: `uv run python -m evals.run_evals [--skip meal_plans,…]` runs every benchmark against its own threshold (~30 min) and prints a report card per agent; exits 1 if any fails or crashes
   - [x] CI runners have no GPU, so the model runs stay on the laptop; CI runs the scorers' unit tests (`tests/evals/`), so a broken metric fails the PR
-- [ ] Langfuse dashboards: latency, tokens, failures per agent
+- [x] Langfuse dashboards: latency, tokens, failures per agent: **HomeOps agents** at http://localhost:3000 (project homeops → Dashboards), three charts split by name: median latency, total tokens, and calls marked ERROR (Ollama down, timeouts) per day
+  - Each agent node is tagged `metadata={"agent": ...}` in `src/homeops/graph/supervisor.py`, and `homeops.llm.tracing` names every model call after it. `ChatOpenAI` = calls outside the agents (receipt photos, scheduled jobs)
+  - The dashboard lives in Langfuse's database, not the repo; to rebuild it: Dashboards → New, add widgets on Observations, breakdown by Name (Latency P50; Total Tokens sum; Count with filter Level = ERROR)
+
+  ![Langfuse dashboard: latency and tokens per agent](docs/langfuse-dashboard.jpg)
 - [ ] Prompt-injection defence for untrusted inputs (receipt text, scraped product data): treat them as data, never instructions
 - [ ] Rate limiting, input size limits, error handling and retries
 
