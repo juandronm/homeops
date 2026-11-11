@@ -133,10 +133,12 @@ class HomeOps:
             return state.get("route") or FALLBACK
 
         graph = StateGraph(HouseholdState, context_schema=Context)
-        graph.add_node("supervisor", supervisor)
-        graph.add_node("inventory", self.inventory.graph)
-        graph.add_node("meals", self.meals.graph)
-        graph.add_node("finance", self.finance.graph)
+        # metadata reaches every model call inside the node, tools included, so
+        # Langfuse can chart latency, tokens and errors per agent (`homeops.llm.tracing`)
+        graph.add_node("supervisor", supervisor, metadata={"agent": "supervisor"})
+        graph.add_node("inventory", self.inventory.graph, metadata={"agent": "inventory"})
+        graph.add_node("meals", self.meals.graph, metadata={"agent": "meals"})
+        graph.add_node("finance", self.finance.graph, metadata={"agent": "finance"})
         graph.add_edge(START, "supervisor")
         graph.add_conditional_edges("supervisor", pick, list(AGENTS))
         for agent in AGENTS:
