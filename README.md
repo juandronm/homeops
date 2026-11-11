@@ -508,7 +508,7 @@ homeops/
 | --- | --- |
 | Item recall / precision | 99.3% (296/298; r29 lost 2 lines and its sums disagreed) / 100% (nothing invented) |
 | Store, date, total | 100% |
-| Pantry quantity right | 92% (clean 93%, photo 91%); most misses are «PATATA 3KG» bags read as a different weight |
+| Pantry quantity right | 92% (clean 93%, photo 91%); the most common miss is «PATATA 3KG» bags read as a different weight (8 of 24) |
 | Line price right | 97% |
 | Food vs non-food | 99% |
 | Wrong quantities marked ❓ for the user | 82% |
