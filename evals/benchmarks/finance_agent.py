@@ -84,7 +84,8 @@ def run_case(case: dict[str, Any], agent: FinanceAgent, session: Session) -> Cas
     }
     got = _budgets(session, hid)
     if got != want:
-        result.problems.append(f"budgets: want {sorted(want)}, got {sorted(got)}")
+        # key=str: a whole-month row's category is None, which cannot be compared with a name
+        result.problems.append(f"budgets: want {sorted(want, key=str)}, got {sorted(got, key=str)}")
     if not result.reply.strip():
         result.problems.append("empty reply")
     return result
