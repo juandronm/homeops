@@ -2,8 +2,10 @@
 
 from contextlib import AbstractContextManager
 from decimal import Decimal
+from typing import Any
 
 import pytest
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select
@@ -289,3 +291,20 @@ def test_a_category_budget_can_be_corrected_in_a_follow_up(session: Session, hid
     assert turn.reply.startswith(f"✅ {carne} en ")
     rows = session.execute(select(Budget.category, Budget.amount).where(Budget.household_id == hid))
     assert [tuple(row) for row in rows] == [(carne, Decimal("60.00"))]  # no whole-month budget
+
+
+def test_every_model_call_carries_the_agent_that_made_it() -> None:
+    """Langfuse names each call after this tag, to chart latency and tokens per agent."""
+    agents: list[str | None] = []
+
+    class Spy(BaseCallbackHandler):
+        def on_chat_model_start(self, *args: Any, metadata: Any = None, **kwargs: Any) -> None:
+            agents.append((metadata or {}).get("agent"))
+
+    model = ScriptedModel.replying('{"agent": "finance"}', "Vale.", "Vale, dime cuánto.")
+    model.callbacks = [Spy()]
+
+    _homeops(model).chat(THREAD, 1, "Quiero un presupuesto")
+
+    assert agents[0] == "supervisor"
+    assert agents[1:] and set(agents[1:]) == {"finance"}

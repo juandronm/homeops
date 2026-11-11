@@ -2,6 +2,7 @@
 
 import logging
 from functools import lru_cache
+from typing import Any
 
 from langchain_core.callbacks import BaseCallbackHandler
 
@@ -29,10 +30,28 @@ def _langfuse_handler(settings: Settings) -> BaseCallbackHandler | None:
         logger.warning("Langfuse keys set but langfuse is not installed: uv sync --all-extras")
         return None
 
+    class AgentNamedHandler(CallbackHandler):
+        """Names each model call after its agent, so Langfuse charts can split by name."""
+
+        def on_chat_model_start(self, *args: Any, **kwargs: Any) -> Any:
+            return super().on_chat_model_start(*args, **named(kwargs))
+
+        def on_llm_start(self, *args: Any, **kwargs: Any) -> Any:
+            return super().on_llm_start(*args, **named(kwargs))
+
     public_key = settings.langfuse_public_key.get_secret_value()
     secret_key = settings.langfuse_secret_key.get_secret_value()
     _init_langfuse(public_key, secret_key, settings.langfuse_host)
-    return CallbackHandler(public_key=public_key)
+    return AgentNamedHandler(public_key=public_key)
+
+
+def named(kwargs: dict[str, Any]) -> dict[str, Any]:
+    """The call's `name` becomes the agent the supervisor graph tagged it with («meals»).
+
+    Calls outside the graph (receipt photos, scheduled jobs) keep the model's own name.
+    """
+    agent = (kwargs.get("metadata") or {}).get("agent")
+    return kwargs | {"name": agent} if agent else kwargs
 
 
 @lru_cache
