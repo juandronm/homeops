@@ -7,7 +7,7 @@ from homeops.graph.supervisor import AGENTS
 def test_dataset_cases_are_unique_and_route_to_known_agents() -> None:
     cases = load_cases()
 
-    assert len(cases) >= 40
+    assert len(cases) >= 100
     assert len({c["id"] for c in cases}) == len(cases)
     for case in cases:
         assert case["agent"] in AGENTS, case["id"]

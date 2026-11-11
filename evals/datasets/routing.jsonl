@@ -55,3 +55,52 @@
 {"id": "fin-10", "message": "¿Cuánto gasté en octubre?", "agent": "finance"}
 {"id": "fin-11", "message": "Dame el informe del mes", "agent": "finance"}
 {"id": "fin-12", "message": "¿En qué se me va el dinero?", "agent": "finance"}
+{"id": "inv-15", "message": "Acabo de volver del Mercadona con fruta", "agent": "inventory"}
+{"id": "inv-16", "message": "Pon 3 latas de atún en la despensa", "agent": "inventory"}
+{"id": "inv-17", "message": "Se ha caducado el yogur de fresa, quítalo", "agent": "inventory"}
+{"id": "inv-18", "message": "¿Cuántos huevos me quedan?", "agent": "inventory"}
+{"id": "inv-19", "message": "¿Hay algo que caduque hoy?", "agent": "inventory"}
+{"id": "inv-20", "message": "Gasté medio kilo de harina en el bizcocho", "agent": "inventory", "previous": "finance"}
+{"id": "inv-21", "message": "Guarda el pan en el congelador", "agent": "inventory"}
+{"id": "inv-22", "message": "¿Tengo algo de pescado congelado?", "agent": "inventory"}
+{"id": "inv-23", "message": "Hemos terminado el aceite", "agent": "inventory"}
+{"id": "inv-24", "message": "Añade 1 kg de manzanas a la despensa", "agent": "inventory"}
+{"id": "chat-04", "message": "Buenas noches", "agent": "inventory"}
+{"id": "chat-05", "message": "¿Qué sabes hacer?", "agent": "inventory"}
+{"id": "chat-06", "message": "Eres muy útil, gracias", "agent": "inventory"}
+{"id": "meal-16", "message": "¿Qué comemos mañana?", "agent": "meals"}
+{"id": "meal-17", "message": "Mi marido es celíaco", "agent": "meals"}
+{"id": "meal-18", "message": "Quiero cenas ligeras esta semana", "agent": "meals"}
+{"id": "meal-19", "message": "No nos gusta el pescado", "agent": "meals"}
+{"id": "meal-20", "message": "Hazme un menú sin lactosa", "agent": "meals"}
+{"id": "meal-21", "message": "¿Qué hago con los plátanos que se están poniendo malos?", "agent": "meals", "previous": "inventory"}
+{"id": "meal-22", "message": "¿Qué hay que comprar?", "agent": "meals"}
+{"id": "meal-23", "message": "Pablo ya no es alérgico al huevo", "agent": "meals"}
+{"id": "meal-24", "message": "Dame algo rápido para comer hoy", "agent": "meals"}
+{"id": "meal-25", "message": "¿Cuántas calorías tiene la cena de hoy?", "agent": "meals"}
+{"id": "follow-07", "message": "medio kilo", "agent": "inventory", "previous": "inventory", "history": [["user", "He usado arroz"], ["assistant", "¿Cuánto arroz has usado?"]]}
+{"id": "follow-08", "message": "no, la semidesnatada", "agent": "inventory", "previous": "inventory", "history": [["user", "Quita la leche"], ["assistant", "¿La entera?"]]}
+{"id": "follow-09", "message": "¿y el martes?", "agent": "meals", "previous": "meals", "history": [["user", "¿Qué como el lunes?"], ["assistant", "El lunes toca lentejas con verduras."]]}
+{"id": "follow-10", "message": "otra cosa", "agent": "meals", "previous": "meals", "history": [["user", "¿Qué ceno hoy?"], ["assistant", "Puedes hacer pasta con tomate."]]}
+{"id": "follow-11", "message": "¿y en septiembre?", "agent": "finance", "previous": "finance", "history": [["user", "¿Cuánto gasté en octubre?"], ["assistant", "💶 Octubre: 312,40 € en 9 tiques…"]]}
+{"id": "follow-12", "message": "vale, déjalo en 400", "agent": "finance", "previous": "finance", "history": [["user", "El presupuesto es 350 €"], ["assistant", "💶 Noviembre: llevas 280,00 € de 350,00 €…"]]}
+{"id": "switch-05", "message": "¿Tengo leche?", "agent": "inventory", "previous": "finance", "history": [["user", "¿Cómo voy de presupuesto?"], ["assistant", "💶 Noviembre: llevas 120,00 € de 400,00 €…"]]}
+{"id": "switch-06", "message": "Planifica la semana", "agent": "meals", "previous": "inventory", "history": [["user", "¿Qué caduca pronto?"], ["assistant", "El pollo caduca mañana."]]}
+{"id": "switch-07", "message": "¿Cómo voy de presupuesto?", "agent": "finance", "previous": "meals", "history": [["user", "¿Qué ceno hoy?"], ["assistant", "Puedes hacer una tortilla."]]}
+{"id": "switch-08", "message": "¿Qué ceno hoy?", "agent": "meals", "previous": "finance", "history": [["user", "¿Cuánto llevo gastado?"], ["assistant", "💶 Noviembre: llevas 120,00 €…"]]}
+{"id": "switch-09", "message": "Compré pollo y patatas", "agent": "inventory", "previous": "meals", "history": [["user", "Planifica la semana"], ["assistant", "Lunes: pollo al horno…"]]}
+{"id": "switch-10", "message": "Pon 300 € de presupuesto para enero", "agent": "finance", "previous": "inventory", "history": [["user", "¿Tengo huevos?"], ["assistant", "Sí, tienes 6 huevos."]]}
+{"id": "cart-04", "message": "sí", "agent": "meals", "previous": "meals", "cart": true, "history": [["user", "Prepara la compra"], ["assistant", "🛒 Compra: 10,30 € en Mercadona…"]]}
+{"id": "cart-05", "message": "no, cancela la compra", "agent": "meals", "previous": "inventory", "cart": true, "history": [["user", "Prepara la compra"], ["assistant", "🛒 Compra: 10,30 € en Mercadona…"], ["user", "¿Tengo huevos?"], ["assistant", "Sí, tienes 6 huevos."]]}
+{"id": "cart-06", "message": "Quita la leche, ya tengo", "agent": "meals", "previous": "inventory", "cart": true, "history": [["user", "Prepara la compra"], ["assistant", "🛒 Compra: 10,30 € en Mercadona…"], ["user", "Se acabó el arroz"], ["assistant", "Quitado el arroz."]]}
+{"id": "cart-07", "message": "¿Tengo aceite?", "agent": "inventory", "previous": "meals", "cart": true, "history": [["user", "Prepara la compra"], ["assistant", "🛒 Compra: 10,30 € en Mercadona…"]]}
+{"id": "cart-08", "message": "¿Cómo voy de presupuesto?", "agent": "finance", "previous": "meals", "cart": true, "history": [["user", "Prepara la compra"], ["assistant", "🛒 Compra: 10,30 € en Mercadona…"]]}
+{"id": "cart-09", "message": "Aprueba sin esos", "agent": "meals", "previous": "meals", "cart": true, "history": [["user", "Prepara la compra"], ["assistant", "🛒 Compra: 52,30 €… 💡 Sin «Salmón» (9,00 € menos) cabe"]]}
+{"id": "fin-13", "message": "¿Cuánto me queda de presupuesto este mes?", "agent": "finance"}
+{"id": "fin-14", "message": "Este mes no quiero pasar de 300 €", "agent": "finance"}
+{"id": "fin-15", "message": "¿Gasto mucho en bebidas?", "agent": "finance"}
+{"id": "fin-16", "message": "40 € para fruta", "agent": "finance"}
+{"id": "fin-17", "message": "¿Cuánto llevo gastado en carne?", "agent": "finance"}
+{"id": "fin-18", "message": "¿Voy a pasarme del presupuesto?", "agent": "finance"}
+{"id": "fin-19", "message": "¿Cuánto cuesta el carrito?", "agent": "meals", "previous": "finance", "cart": true}
+{"id": "fin-20", "message": "Resumen de gastos de este mes", "agent": "finance"}
