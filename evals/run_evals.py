@@ -29,6 +29,7 @@ BENCHMARKS: list[tuple[str, str, list[str]]] = [
     ("Inventory", "receipts", ["item_recall", "item_precision", "quantity_rate", "price_rate"]),
     ("Meals", "meal_plans", ["allergy_adherence", "planned_rate", "judge_score_mean"]),
     ("Procurement", "product_matching", ["precision_at_1"]),
+    ("Finance", "finance_agent", ["pass_rate"]),
 ]
 
 

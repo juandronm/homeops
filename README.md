@@ -486,6 +486,7 @@ homeops/
   - [x] Supervisor routing accuracy (≥ 100 labelled requests): 106 messages, now with a cart waiting, finance follow-ups and words that point the wrong way («gasté harina» is the pantry, «¿cuánto cuesta el carrito?» is meals)
   - [x] Meal plans: hard-constraint adherence (allergies = 100%), expiring-item usage rate, LLM-as-judge quality score (local judge model): `uv run python -m evals.benchmarks.meal_plans` (16 households, each plan checked dish by dish against the allergen table and the case's own hidden allergens)
   - [x] Product matching: precision@1 against a labelled set (Phase 3, 30 items)
+  - [x] Finance agent: `uv run python -m evals.benchmarks.finance_agent` (16 budget messages: the tool it calls and the budget rows it leaves; «100 € para limpieza» or a budget with no amount must save nothing)
 - [x] `evals/run_evals.py` with regression thresholds: `uv run python -m evals.run_evals [--skip meal_plans,…]` runs every benchmark against its own threshold (~30 min) and prints a report card per agent; exits 1 if any fails or crashes
   - [x] CI runners have no GPU, so the model runs stay on the laptop; CI runs the scorers' unit tests (`tests/evals/`), so a broken metric fails the PR
 - [ ] Langfuse dashboards: latency, tokens, failures per agent
@@ -515,6 +516,8 @@ homeops/
 | Wrong quantities marked ❓ for the user | 82% |
 | Receipts with every line right | 33% |
 | Time per receipt | median 19 s, max 32 s (plus ~9 s model swap) |
+
+**Finance agent benchmark (16 cases, `qwen3:8b`, 11 Nov 2026):** 100% (setting budgets, per-category budgets, refusing a limit with no amount or a non-food category, status and reports), median 0.61 s.
 
 **Routing benchmark (106 cases, `qwen3:8b`, 11 Nov 2026):** 97% (103/106), median 0.28 s. Follow-ups, carts and finance 100%. Misses: «¿Qué sabes hacer?» → meals (small talk is inventory), «¿Qué hago con los plátanos que se están poniendo malos?» → inventory (cooking is meals), «Compré pollo y patatas» right after a meal plan → meals.
 
@@ -586,6 +589,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run pytest                                       # `llm` tests need Ollama, `db` tests Postgres; else skipped
 uv run python -m evals.benchmarks.tool_calling      # tool-calling benchmark (>= 90% to pass)
 uv run python -m evals.benchmarks.inventory_agent   # inventory agent on 36 chat messages (>= 90% to pass)
+uv run python -m evals.benchmarks.finance_agent     # finance agent on 16 budget messages (>= 90% to pass)
 uv run python -m evals.benchmarks.routing           # supervisor routing on 106 messages (>= 95% to pass)
 uv run python -m evals.benchmarks.product_matching  # list item -> Mercadona product, 30 items (>= 90%; needs a synced catalogue)
 uv run python -m evals.benchmarks.meal_plans        # 16 households: allergies must be 100%, plus a qwen3:8b judge score (~15 min)

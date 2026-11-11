@@ -1,0 +1,16 @@
+{"id": "set-01", "message": "El presupuesto de este mes es 450 €", "expect": {"tool": "set_budget", "budgets": [[null, null, 450]]}}
+{"id": "set-02", "message": "Quiero gastar como mucho 350 euros en enero", "expect": {"tool": "set_budget", "budgets": [[null, null, 400], [1, null, 350]]}}
+{"id": "set-03", "message": "Pon 50 € para carne y pescado", "expect": {"tool": "set_budget", "budgets": [[null, null, 400], [null, "Carne y pescado", 50]]}}
+{"id": "set-04", "message": "40 € para leche", "expect": {"tool": "set_budget", "budgets": [[null, null, 400], [null, "Lácteos y huevos", 40]]}}
+{"id": "set-05", "message": "Máximo 30 en bebidas", "expect": {"tool": "set_budget", "budgets": [[null, null, 400], [null, "Bebidas", 30]]}}
+{"id": "set-06", "message": "Mejor 380", "history": [["user", "El presupuesto es 400 €"], ["assistant", "💶 Noviembre: llevas 0,00 € de 400,00 €."]], "expect": {"tool": "set_budget", "budgets": [[null, null, 380]]}}
+{"id": "set-07", "message": "Este mes no quiero pasar de 1.200 €", "expect": {"tool": "set_budget", "budgets": [[null, null, 1200]]}}
+{"id": "ask-01", "message": "Quiero poner un presupuesto", "expect": {}}
+{"id": "ask-02", "message": "100 € para limpieza", "expect": {}}
+{"id": "ask-03", "message": "Ponme el presupuesto como el mes pasado", "expect": {}}
+{"id": "status-01", "message": "¿Cómo voy de presupuesto?", "expect": {"tool": "get_budget_status"}}
+{"id": "status-02", "message": "¿Cuánto llevo gastado este mes?", "expect": {"tool": "get_budget_status"}}
+{"id": "status-03", "message": "¿Me queda dinero para la compra?", "expect": {"tool": "get_budget_status"}}
+{"id": "report-01", "message": "¿Cuánto gasté en octubre?", "expect": {"tool": "get_monthly_report"}}
+{"id": "report-02", "message": "Dame el informe del mes", "expect": {"tool": "get_monthly_report"}}
+{"id": "report-03", "message": "¿En qué se me va el dinero?", "expect": {"tool": "get_monthly_report"}}
