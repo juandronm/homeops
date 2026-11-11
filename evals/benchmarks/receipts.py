@@ -136,8 +136,9 @@ def summarise(results: list[ReceiptResult]) -> dict[str, Any]:
         "receipts": len(results),
         "lines": len(lines),
         "perfect_receipt_rate": rate([r.perfect for r in results]),
-        "line_found_rate": rate([ln.found for ln in lines]),
-        "line_precision_rate": (
+        # recall: printed lines it found; precision: lines it returned that are printed
+        "item_recall": rate([ln.found for ln in lines]),
+        "item_precision": (
             sum(ln.found for r in parsed for ln in r.lines) / predicted if predicted else None
         ),
         "quantity_rate": rate([ln.qty_ok for ln in lines]),

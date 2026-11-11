@@ -1,6 +1,6 @@
 """Generate synthetic Spanish supermarket receipts with exact answer keys.
 
-    uv run python -m evals.synth_receipts [--count 12] [--seed 7]
+    uv run python -m evals.synth_receipts [--count 30] [--seed 7]
 
 Writes `evals/datasets/receipts/rNN.jpg` plus `labels.jsonl`. Three layouts
 mimic how Mercadona, Lidl and Dia print lines (quantity first, "6 x 0,30"
@@ -322,7 +322,7 @@ def generate(count: int, seed: int, out_dir: Path = OUT_DIR) -> list[Receipt]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
-    parser.add_argument("--count", type=int, default=12)
+    parser.add_argument("--count", type=int, default=30)
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args(argv)
     receipts = generate(args.count, args.seed)
