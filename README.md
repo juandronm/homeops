@@ -481,15 +481,41 @@ homeops/
 
 ### Phase 6 — Evals, observability & hardening (weeks 10–11)
 
-- [ ] Eval datasets and metrics:
-  - Receipt extraction: item-level precision/recall, price accuracy (≥ 30 labelled Spanish receipts)
-  - Supervisor routing accuracy (≥ 100 labelled requests)
-  - Meal plans: hard-constraint adherence (allergies = 100%), expiring-item usage rate, LLM-as-judge quality score (local judge model)
-  - Product matching: precision@1 against a labelled set
+- [x] Eval datasets and metrics:
+  - [x] Receipt extraction: item-level precision/recall, price accuracy (≥ 30 labelled Spanish receipts): 30 synthetic receipts, 298 lines (`uv run python -m evals.synth_receipts`, the first 12 unchanged), `uv run python -m evals.benchmarks.receipts`
+  - [x] Supervisor routing accuracy (≥ 100 labelled requests): 106 messages, now with a cart waiting, finance follow-ups and words that point the wrong way («gasté harina» is the pantry, «¿cuánto cuesta el carrito?» is meals)
+  - [x] Meal plans: hard-constraint adherence (allergies = 100%), expiring-item usage rate, LLM-as-judge quality score (local judge model): `uv run python -m evals.benchmarks.meal_plans` (16 households, each plan checked dish by dish against the allergen table and the case's own hidden allergens)
+  - [x] Product matching: precision@1 against a labelled set (Phase 3, 30 items)
 - [ ] `evals/run_evals.py` in CI with regression thresholds
 - [ ] Langfuse dashboards: latency, tokens, failures per agent
 - [ ] Prompt-injection defence for untrusted inputs (receipt text, scraped product data): treat them as data, never instructions
 - [ ] Rate limiting, input size limits, error handling and retries
+
+**Meal plan benchmark (16 households, `qwen3:8b` planner and judge, 11 Nov 2026):**
+
+| Check | Result |
+| --- | --- |
+| Allergy adherence (plans shown with no allergen) | 100% (12/12) |
+| Got a plan | 75% (12/16): both gluten cases, fish and one multi-allergy household ended "unsafe" after the retries, so nothing was shown |
+| Expiring items used | 79% |
+| Judge score (1–5) | mean 3.5; the usual complaint is repeated dishes |
+| Repeated dishes per plan | 3.33 |
+| Time per plan | median 51 s, max 79 s |
+
+**Receipt benchmark (30 synthetic receipts, 298 lines, `qwen2.5vl:7b`, 11 Nov 2026):**
+
+| Check | Result |
+| --- | --- |
+| Item recall / precision | 99.3% (296/298; r29 lost 2 lines and its sums disagreed) / 100% (nothing invented) |
+| Store, date, total | 100% |
+| Pantry quantity right | 92% (clean 93%, photo 91%); most misses are «PATATA 3KG» bags read as a different weight |
+| Line price right | 97% |
+| Food vs non-food | 99% |
+| Wrong quantities marked ❓ for the user | 82% |
+| Receipts with every line right | 33% |
+| Time per receipt | median 19 s, max 32 s (plus ~9 s model swap) |
+
+**Routing benchmark (106 cases, `qwen3:8b`, 11 Nov 2026):** 97% (103/106), median 0.28 s. Follow-ups, carts and finance 100%. Misses: «¿Qué sabes hacer?» → meals (small talk is inventory), «¿Qué hago con los plátanos que se están poniendo malos?» → inventory (cooking is meals), «Compré pollo y patatas» right after a meal plan → meals.
 
 **Exit:** evals run in CI and a single command prints a report card per agent.
 
@@ -534,7 +560,7 @@ homeops/
 
 ## Getting started
 
-> Phases 0 and 1 are done: the Telegram bot (6b) reads receipts into the pantry and chats about it. Phase 2 (supervisor + Meal Planner) is under way.
+> Phases 0–5 are done: the Telegram bot (6b) runs the pantry, meal plans, priced carts, the budget and the scheduled messages. Phase 6 (evals and hardening) is under way.
 
 ```bash
 # 1. Clone and install
@@ -559,8 +585,9 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run pytest                                       # `llm` tests need Ollama, `db` tests Postgres; else skipped
 uv run python -m evals.benchmarks.tool_calling      # tool-calling benchmark (>= 90% to pass)
 uv run python -m evals.benchmarks.inventory_agent   # inventory agent on 36 chat messages (>= 90% to pass)
-uv run python -m evals.benchmarks.routing           # supervisor routing on 57 messages (>= 95% to pass)
+uv run python -m evals.benchmarks.routing           # supervisor routing on 106 messages (>= 95% to pass)
 uv run python -m evals.benchmarks.product_matching  # list item -> Mercadona product, 30 items (>= 90%; needs a synced catalogue)
+uv run python -m evals.benchmarks.meal_plans        # 16 households: allergies must be 100%, plus a qwen3:8b judge score (~15 min)
 uv run python -m evals.benchmarks.model_swap        # text <-> vision swap time
 
 # 6a. Create the database tables

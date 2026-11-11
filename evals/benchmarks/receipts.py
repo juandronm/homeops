@@ -136,8 +136,9 @@ def summarise(results: list[ReceiptResult]) -> dict[str, Any]:
         "receipts": len(results),
         "lines": len(lines),
         "perfect_receipt_rate": rate([r.perfect for r in results]),
-        "line_found_rate": rate([ln.found for ln in lines]),
-        "line_precision_rate": (
+        # recall: printed lines it found; precision: lines it returned that are printed
+        "item_recall": rate([ln.found for ln in lines]),
+        "item_precision": (
             sum(ln.found for r in parsed for ln in r.lines) / predicted if predicted else None
         ),
         "quantity_rate": rate([ln.qty_ok for ln in lines]),
@@ -206,7 +207,8 @@ def main(argv: list[str] | None = None) -> int:
     summary = summarise(results)
     print("\nSummary:")
     for key, value in summary.items():
-        shown = f"{value:.0%}" if key.endswith("_rate") and value is not None else value
+        percent = key.endswith(("_rate", "_recall", "_precision"))
+        shown = f"{value:.1%}" if percent and value is not None else value
         print(f"  {key:<24} {shown}")
 
     path = save_report(
