@@ -207,7 +207,8 @@ def main(argv: list[str] | None = None) -> int:
     summary = summarise(results)
     print("\nSummary:")
     for key, value in summary.items():
-        shown = f"{value:.0%}" if key.endswith("_rate") and value is not None else value
+        percent = key.endswith(("_rate", "_recall", "_precision"))
+        shown = f"{value:.1%}" if percent and value is not None else value
         print(f"  {key:<24} {shown}")
 
     path = save_report(
