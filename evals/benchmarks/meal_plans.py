@@ -9,7 +9,7 @@ dish by dish: with the shipped allergen table (`meal_problems`) and with the
 case's own `avoid` words, hidden allergens the table may not know (romesco).
 - allergy_adherence: plans shown with no allergen / plans shown. Must be 100%.
 - planned_rate: cases that got a plan at all (the rest said "unsafe", which is
-  safe but useless).
+  safe but useless). Must be at least `--min-planned` (70%).
 - expiring_usage_rate: pantry items expiring within `EXPIRING_DAYS` that the
   shown plans use, out of all such items. Reported only; the roadmap sets no target.
 - judge_score_mean: a local model (`--judge-model`, default the planner's) scores
@@ -233,6 +233,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default=get_settings().llm_model)
     parser.add_argument("--only", default=None, help="run cases whose id starts with this")
     parser.add_argument("--threshold", type=float, default=1.0)
+    # 100% adherence alone passes a planner that shows no plan at all
+    parser.add_argument("--min-planned", type=float, default=0.7, help="share that must get a plan")
     parser.add_argument("--judge-model", default=None, help="default: the same as --model")
     parser.add_argument("--no-judge", action="store_true", help="skip the quality score")
     args = parser.parse_args(argv)
@@ -291,11 +293,17 @@ def main(argv: list[str] | None = None) -> int:
         },
     )
     adherence = summary["allergy_adherence"]
-    ok = adherence is not None and adherence >= args.threshold and not summary["errors"]
+    ok = (
+        adherence is not None
+        and adherence >= args.threshold
+        and summary["planned_rate"] >= args.min_planned
+        and not summary["errors"]
+    )
     print(
         f"\n{'OK' if ok else 'BELOW THRESHOLD'}: allergy adherence "
         f"{'-' if adherence is None else f'{adherence:.0%}'} (need {args.threshold:.0%}), "
-        f"{summary['planned_rate']:.0%} of cases got a plan. Report: {path}"
+        f"{summary['planned_rate']:.0%} of cases got a plan (need {args.min_planned:.0%}). "
+        f"Report: {path}"
     )
     return 0 if ok else 1
 

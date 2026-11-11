@@ -547,7 +547,7 @@ homeops/
 
 ## Getting started
 
-> Phases 0 and 1 are done: the Telegram bot (6b) reads receipts into the pantry and chats about it. Phase 2 (supervisor + Meal Planner) is under way.
+> Phases 0–5 are done: the Telegram bot (6b) runs the pantry, meal plans, priced carts, the budget and the scheduled messages. Phase 6 (evals and hardening) is under way.
 
 ```bash
 # 1. Clone and install
