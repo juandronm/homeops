@@ -14,7 +14,9 @@ import asyncio
 import logging
 import re
 import secrets
+import time
 import unicodedata
+from collections import deque
 from collections.abc import Callable, Coroutine
 from contextlib import AbstractContextManager, suppress
 from dataclasses import dataclass, field
@@ -64,6 +66,55 @@ _YES = {"si", "vale", "ok", "okay", "dale", "anadelo", "guardalo", "perfecto", "
 _NO = {"no", "cancela", "cancelar", "cancelalo", "olvidalo"}
 
 
+# 12 messages of history must fit qwen3:8b's 8k-token context with the prompt and tools;
+# past it Ollama silently drops the start of the prompt, where the instructions are
+MAX_TEXT = 1000  # characters
+MAX_FILE_BYTES = 20 * 1024 * 1024  # the most a bot may download from Telegram
+
+
+@dataclass
+class RateLimit:
+    """At most `limit` model turns (messages, receipt photos) per person per `window` s.
+
+    In-memory, per process: the bot is one process for one household.
+    """
+
+    limit: int = 10
+    window: float = 60.0
+    times: dict[int, deque[float]] = field(default_factory=dict)
+    warned: set[int] = field(default_factory=set)
+
+    def allow(self, user: int, now: float | None = None) -> bool:
+        now = time.monotonic() if now is None else now
+        times = self.times.setdefault(user, deque())
+        while times and now - times[0] >= self.window:
+            times.popleft()
+        if len(times) >= self.limit:
+            return False
+        times.append(now)
+        self.warned.discard(user)
+        return True
+
+    def warn(self, user: int) -> bool:
+        """True only for the first refusal in a row, so a burst gets one warning, not one each."""
+        first = user not in self.warned
+        self.warned.add(user)
+        return first
+
+
+async def _refused(update: Update, context: Context) -> bool:
+    """Over the rate limit: warn once and tell the handler to stop."""
+    user = update.effective_user
+    assert user is not None and update.effective_message is not None
+    rate = _deps(context).rate
+    if rate.allow(user.id):
+        return False
+    logger.warning("rate limit: user %s", user.id)
+    if rate.warn(user.id):
+        await update.effective_message.reply_text(msg.TOO_FAST)
+    return True
+
+
 class Assistant(Protocol):
     """What the bot needs from HomeOps (or, in tests, from the inventory agent alone)."""
 
@@ -98,6 +149,7 @@ class Deps:
     agent: Assistant
     classify: Classifier | None = None
     carts: Carts | None = None  # None: no shopping carts (tests of the inventory agent alone)
+    rate: RateLimit = field(default_factory=RateLimit)
     # One receipt at a time: two photos at once would fight over the GPU
     vision_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # Handlers already run one at a time; this also keeps the scheduled jobs (bot/jobs.py)
@@ -338,6 +390,11 @@ async def receipt_photo(update: Update, context: Context) -> None:
     attachment = message.photo[-1] if message.photo else message.document
     if attachment is None or _addressed(update, context) is None:
         return
+    if (attachment.file_size or 0) > MAX_FILE_BYTES:
+        await message.reply_text(msg.TOO_BIG)
+        return
+    if await _refused(update, context):
+        return
     status = await message.reply_text(msg.READING)
     try:
         data = bytes(await (await attachment.get_file()).download_as_bytearray())
@@ -444,6 +501,9 @@ async def text_reply(update: Update, context: Context) -> None:
     if not text:  # just «@HomeOpsBot»
         await message.reply_text(msg.HELP)
         return
+    if len(text) > MAX_TEXT:
+        await message.reply_text(msg.TOO_LONG.format(limit=MAX_TEXT))
+        return
     deps, thread = _deps(context), _thread(update)
     answer = _plain(text)
     if answer in _YES or answer in _NO:
@@ -456,6 +516,8 @@ async def text_reply(update: Update, context: Context) -> None:
             if cart is not None:
                 await _finish_cart(update, context, cart, save=answer in _YES)
                 return
+    if await _refused(update, context):  # after «sí» / «no»: those never reach the model
+        return
 
     hid, speaker = await _member(update, context)
     await context.bot.send_chat_action(chat.id, ChatAction.TYPING)
@@ -606,6 +668,11 @@ async def chat_moved(update: Update, context: Context) -> None:
 
 async def _on_error(update: object, context: Context) -> None:
     logger.error("unhandled error in bot handler", exc_info=context.error)
+    # A command that failed (Postgres down) would otherwise answer nothing at all
+    message = getattr(update, "effective_message", None)
+    if message is not None:
+        with suppress(Exception):  # Telegram itself may be what failed
+            await message.reply_text(msg.FAILED)
 
 
 async def _set_commands(app: Application[Any, Any, Any, Any, Any, Any]) -> None:

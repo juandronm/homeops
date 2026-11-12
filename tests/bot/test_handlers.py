@@ -98,6 +98,8 @@ class Query:
 
 
 class Photo:
+    file_size: int | None = None
+
     async def get_file(self) -> Any:
         async def download_as_bytearray() -> bytearray:
             return bytearray(b"jpeg bytes")
@@ -384,6 +386,46 @@ def test_agent_failure_is_reported(session: Session) -> None:
     bot.send(app.text_reply, text="¿qué caduca?")
 
     assert bot.chat.last().text == messages.AGENT_FAILED
+
+
+# ------------------------------------------------------------------ limits
+
+
+def test_a_long_message_is_refused_before_the_model(session: Session) -> None:
+    bot = Harness(session)  # no scripted replies: reaching the model would fail
+
+    bot.send(app.text_reply, text="leche " * 200)
+
+    assert bot.chat.last().text == messages.TOO_LONG.format(limit=app.MAX_TEXT)
+
+
+def test_too_many_messages_get_one_warning_and_no_model(session: Session) -> None:
+    bot = Harness(session, "Hola.", "Hola.")  # a reply with no tool call is asked again
+    bot.context.bot_data["deps"].rate = app.RateLimit(limit=1)
+
+    for _ in range(3):
+        bot.send(app.text_reply, text="hola")
+
+    assert bot.chat.texts() == ["Hola.", messages.TOO_FAST]
+
+
+def test_an_image_over_the_download_limit_is_refused(
+    bot: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Photo, "file_size", app.MAX_FILE_BYTES + 1)
+
+    bot.send(app.receipt_photo, photo=True)
+
+    assert bot.chat.texts() == [messages.TOO_BIG]
+    assert bot.reads == 0
+
+
+def test_an_unhandled_error_still_answers(bot: Harness) -> None:
+    update = SimpleNamespace(effective_message=Message(bot.chat))
+
+    asyncio.run(app._on_error(update, SimpleNamespace(error=RuntimeError("db down"))))  # type: ignore[arg-type]
+
+    assert bot.chat.texts() == [messages.FAILED]
 
 
 # ---------------------------------------------------------------- commands
