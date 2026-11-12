@@ -10,6 +10,7 @@ from datetime import date
 from pydantic import BaseModel, Field
 
 from homeops.db.models import Unit
+from homeops.llm.untrusted import clean
 from homeops.tools.pantry import AddItemsArgs, NewItem
 from homeops.vision.receipt import ReceiptParse, line_doubtful, pantry_quantity
 
@@ -44,7 +45,7 @@ class ReceiptDraft(BaseModel):
                 skipped.append(line.name)
                 continue
             quantity, unit = pantry_quantity(line)
-            name = " ".join(line.name.split())[:200]
+            name = clean(line.name)[:200]
             if not name or quantity > 100_000:  # misread: listed, so the user can add it by hand
                 skipped.append(name or line.text.strip() or "(línea sin nombre)")
                 continue
@@ -58,7 +59,7 @@ class ReceiptDraft(BaseModel):
                 )
             )
         return cls(
-            store=receipt.store,
+            store=clean(receipt.store)[:100] or None if receipt.store else None,
             purchase_date=receipt.purchase_date,
             total=receipt.total,
             lines_sum=parse.lines_sum,

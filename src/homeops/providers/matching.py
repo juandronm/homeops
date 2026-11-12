@@ -14,6 +14,7 @@ from langchain_core.language_models import BaseChatModel
 from pydantic import Field, create_model
 
 from homeops.llm.structured import StructuredOutputError, structured_call
+from homeops.llm.untrusted import DATA_RULE, clean, data_block
 from homeops.providers.base import PriceProvider, StoreProduct
 from homeops.tools.matching import contains
 from homeops.vision.draft import UNIT_LABEL, format_amount, format_euros
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 PROMPT = """\
 A family in Spain has «{item}» on its shopping list. Which of these {store} products is it?
 {candidates}
+{rule}
 Pick the product a shopper means by those words. Prefer the plain, everyday version over
 special ones (sin lactosa, ecológico, de codorniz, light...) and the raw ingredient over
 prepared food (croquetas, empanado, rebozado, precocinado...) unless the list asks for them.
@@ -53,8 +55,13 @@ def best_match(
         "ProductChoice",
         number=(numbers, Field(description="The chosen product's number, 0 if none fits")),
     )
-    listed = "\n".join(f"{n}. {describe(p)}" for n, p in enumerate(candidates, start=1))
-    prompt = PROMPT.format(item=item, store=provider.store.capitalize(), candidates=listed)
+    listed = "\n".join(f"{n}. {clean(describe(p))}" for n, p in enumerate(candidates, start=1))
+    prompt = PROMPT.format(
+        item=clean(item),
+        store=provider.store.capitalize(),
+        candidates=data_block(listed),
+        rule=DATA_RULE,
+    )
     try:
         choice: int = structured_call(prompt, schema, model=model).number  # type: ignore[attr-defined]
     except StructuredOutputError:

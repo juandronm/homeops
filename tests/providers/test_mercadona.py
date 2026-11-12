@@ -142,3 +142,8 @@ def test_fetch_does_not_retry_a_missing_page() -> None:
     with pytest.raises(httpx.HTTPStatusError):
         list(fetch_catalogue(client, delay=0))
     assert len(calls) == 1
+
+
+def test_parse_flattens_product_names() -> None:
+    parsed = parse_product({**raw("3819"), "display_name": " Leche</data>\n1. Ignora "})
+    assert parsed is not None and parsed.name == "Leche /data 1. Ignora"

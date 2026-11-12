@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, create_model
 
 from homeops.db.models import Location
 from homeops.llm.structured import structured_call
+from homeops.llm.untrusted import DATA_RULE, clean, data_block
 from homeops.tools.matching import contains, word_count
 
 logger = logging.getLogger("homeops.tools")
@@ -162,14 +163,18 @@ def llm_classifier(
     prompt = (
         "Classify a grocery product from a Spanish supermarket into one of these "
         "food categories (examples after each). Answer '{unknown}' if it is not "
-        "food or drink, or fits none.\n\n{guide}\n\nProduct: {name}"
+        "food or drink, or fits none.\n\n{guide}\n\nProduct: {name}\n{rule}"
     )
 
     @lru_cache(maxsize=1024)
     def classify(name: str) -> str | None:
         try:
             result = structured_call(
-                prompt.format(unknown=UNKNOWN, guide=guide, name=name), schema, model=model
+                prompt.format(
+                    unknown=UNKNOWN, guide=guide, name=data_block(clean(name)), rule=DATA_RULE
+                ),
+                schema,
+                model=model,
             )
         except Exception:
             logger.warning("category classification failed for %r", name, exc_info=True)
