@@ -53,6 +53,10 @@ CART_NOT_PENDING = "Esta compra ya no está pendiente."
 CART_SAVE_FAILED = "😕 No he podido guardar la compra. Pulsa ✅ para intentarlo otra vez."
 AGENT_FAILED = "😕 Ahora mismo no puedo responder. ¿Está Ollama encendido? Prueba en un momento."
 NO_REPLY = "Perdona, no te he entendido. ¿Puedes decirlo de otra forma?"
+FAILED = "😕 Algo ha fallado. Prueba otra vez en un momento."
+TOO_LONG = "✂️ Es muy largo para mí: escríbelo en menos de {limit} caracteres o en varios mensajes."
+TOO_FAST = "⏳ Vas muy rápido. Espera un minuto y te sigo contestando."
+TOO_BIG = "📎 La imagen pesa demasiado (más de 20 MB). Mándala como foto, no como archivo."
 
 # Proactive messages (bot/jobs.py)
 SUNDAY_PLAN = "☀️ ¡Buen domingo! Os propongo el menú de la semana:"
