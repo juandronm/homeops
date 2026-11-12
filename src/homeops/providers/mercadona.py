@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from homeops.db.models import PriceSnapshot, Product, Unit
 from homeops.db.session import session_scope
 from homeops.llm.embeddings import Embedder, embed
+from homeops.llm.untrusted import clean
 from homeops.providers.base import StoreProduct
 from homeops.tools.matching import contains, word_count
 
@@ -47,7 +48,7 @@ def parse_product(raw: dict[str, Any]) -> StoreProduct | None:
         price = Decimal(str(info["unit_price"]).strip())
         size = Decimal(str(info["unit_size"])) * _FACTOR.get(info["size_format"], 1)
         unit = _UNITS[info["size_format"]]
-        name = str(raw["display_name"]).strip()[:200]
+        name = clean(str(raw["display_name"]))[:200]
         external_id = str(raw["id"])
     except (KeyError, TypeError, ValueError, InvalidOperation):
         return None  # store data is untrusted: skip what doesn't parse
