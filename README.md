@@ -346,7 +346,7 @@ homeops/
 | Wrong quantities marked ❓ for the user | 56% |
 | Time per receipt | median 17 s, max 32 s (plus ~9 s model swap) |
 
-**Inventory agent benchmark (36 cases, `qwen3:8b`):** 100% pass (36/36), median 1.4 s per message, max 2.6 s. Adding, using up, removing, questions, ambiguous names («la leche» → «¿entera o semidesnatada?»), receipt corrections and chit-chat all pass.
+**Inventory agent benchmark (40 cases, `qwen3:8b`, 13 Nov 2026):** 100% pass (40/40), median 1.45 s per message, max 3.0 s. Adding, using up, removing, questions, ambiguous names («la leche» → «¿entera o semidesnatada?»), receipt corrections, prompt-injection receipts, «¿tengo huevos?» with a receipt waiting, and chit-chat all pass.
 
 **Exit:** send a photo of a Mercadona receipt in Telegram → pantry updated with items and expiry dates; "what expires this week?" answers correctly. ✅ Passed on real Mercadona receipts (30 Oct 2026), including a pending receipt surviving a bot restart.
 
