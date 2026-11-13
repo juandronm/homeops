@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     # Everyone listed shares one household. Empty means nobody can use it.
     telegram_allowed_users: Annotated[list[int], NoDecode] = []
 
+    # Where carts get their prices: the real Mercadona catalogue, or the invented two-store
+    # one in data/mock_prices.csv (fixed prices, for the demo household)
+    price_provider: Literal["mercadona", "mock"] = "mercadona"
+
     # Try the scheduled jobs: all of them also run 10 s after the bot starts
     homeops_jobs_now: bool = False
 

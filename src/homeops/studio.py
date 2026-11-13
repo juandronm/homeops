@@ -13,14 +13,14 @@ from homeops.agents.meals import MealsAgent
 from homeops.db import session_scope
 from homeops.graph import HomeOps
 from homeops.llm import get_chat_model
-from homeops.providers import MercadonaProvider
+from homeops.providers import price_providers
 from homeops.tools.expiry import llm_classifier
 
 
 def make_graph() -> Any:
     model = get_chat_model()
     inventory = InventoryAgent(model, session_scope, classify=llm_classifier())
-    meals = MealsAgent(model, session_scope, stores=lambda session: [MercadonaProvider(session)])
+    meals = MealsAgent(model, session_scope, stores=price_providers)
     return HomeOps(model, inventory, meals, FinanceAgent(model, session_scope)).graph
 
 

@@ -733,7 +733,7 @@ def main() -> int:
     from homeops.db import session_scope
     from homeops.graph import HomeOps
     from homeops.llm import get_chat_model
-    from homeops.providers import MercadonaProvider
+    from homeops.providers import price_providers
     from homeops.tools.expiry import llm_classifier
     from homeops.vision.receipt import parse_receipt
 
@@ -754,7 +754,7 @@ def main() -> int:
     agent = HomeOps(
         model,
         InventoryAgent(model, session_scope, classify=classify),
-        MealsAgent(model, session_scope, stores=lambda session: [MercadonaProvider(session)]),
+        MealsAgent(model, session_scope, stores=price_providers),
         FinanceAgent(model, session_scope),
         checkpointer=postgres_checkpointer(settings.database_url),
     )
