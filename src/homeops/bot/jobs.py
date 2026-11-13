@@ -197,6 +197,8 @@ async def _propose(context: Context, deps: Deps, hid: int, chat: int) -> None:
 async def price_sync(context: Context) -> None:
     """Fresh prices before the day's carts; ~3 min, in a thread so the bot keeps answering.
     A failure (no network) raises, so it is not recorded and the next start catches it up."""
+    if get_settings().price_provider == "mock":
+        return  # the demo's prices are fixed; nothing to fetch
     count, embedded = await asyncio.to_thread(mercadona.sync)
     logger.info("price sync: %d products, %d new names embedded", count, embedded)
 

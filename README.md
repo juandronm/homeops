@@ -271,7 +271,8 @@ homeops/
 │   └── run_evals.py
 ├── scripts/
 │   ├── pull_models.ps1
-│   └── seed_demo.py
+│   ├── demo_receipt.py
+│   └── seed_demo.py           # the demo household
 └── tests/
 ```
 
@@ -537,7 +538,11 @@ homeops/
 
 ### Phase 7 — Demo & stretch goals (week 12+)
 
-- [ ] Seeded demo household (`scripts/seed_demo.py`) + mock prices for a reproducible demo
+- [x] Seeded demo household (`uv run python -m scripts.seed_demo`) + mock prices for a reproducible demo
+  - Its own database (`homeops_demo`, rebuilt from the migrations on every run), so the demo never touches the family's data
+  - Three members (Javier: shellfish, Lucas: nuts, dislikes broccoli), 11 pantry items of which 5 expire in the next 4 days, a 300 € month with 290 € already spent (any cart goes over: warning + cheaper alternative), a 60 € meat budget already passed, and last month's receipts for `/informe`
+  - Linked to the first `TELEGRAM_ALLOWED_USERS` id, so the bot finds it; the script prints how to start the bot on it
+  - `PRICE_PROVIDER=mock` prices carts on the invented two-store catalogue (Mercadona and Dia, fixed prices, so a cart can split); the daily Mercadona sync is skipped then
 - [ ] Demo video / GIF of the full flow (receipt → plan → cart → budget)
 - [ ] Architecture write-up / blog post, with eval results
 - [ ] Stretch: ⚡ Energy & utilities agent (bill parsing, PVPC hourly price tips for Spain)
@@ -617,6 +622,9 @@ uv run python -m homeops.bot
 
 # 7. (Optional) Inspect the graph in LangGraph Studio (needs Ollama and Postgres)
 uv run langgraph dev
+
+# 8. (Optional) The demo household: its own database, fixed mock prices
+uv run python -m scripts.seed_demo                 # then start the bot as it prints
 ```
 
 ### Inspecting the graph (LangGraph Studio)
