@@ -123,6 +123,24 @@ def test_a_reply_without_any_tool_call_gets_one_more_chance(session: Session, hi
     assert all(m.text != NO_TOOL_NUDGE for m in stored)
 
 
+def test_a_stock_question_still_without_a_tool_is_looked_up_by_code(
+    session: Session, hid: int
+) -> None:
+    model = ScriptedModel.replying(
+        "No tienes yogures.",  # read off the pending receipt, twice
+        "No tienes yogures.",
+        "Te quedan 4 yogures naturales.",
+    )
+    agent = _agent(session, model)
+    agent.set_pending("t", _receipt())
+
+    turn = agent.chat("t", hid, "¿tengo yogures?")
+
+    assert turn.reply == "Te quedan 4 yogures naturales."
+    [result] = _tool_results(agent, "t")
+    assert result["count"] == 1
+
+
 def test_one_unit_of_a_weighed_item_means_the_whole_pack(session: Session, hid: int) -> None:
     model = ScriptedModel.replying(
         tools(call("consume_item", name="pechuga de pollo", quantity=1, unit="unit")), "Hecho."

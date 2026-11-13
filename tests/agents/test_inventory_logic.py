@@ -2,9 +2,17 @@
 
 from datetime import date
 
+import pytest
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 
-from homeops.agents.inventory import PendingReceipt, Turn, ground, recent, system_prompt
+from homeops.agents.inventory import (
+    PendingReceipt,
+    Turn,
+    ground,
+    recent,
+    stock_question,
+    system_prompt,
+)
 from homeops.db.models import Unit
 from homeops.vision.draft import DraftItem, ReceiptDraft
 
@@ -120,3 +128,19 @@ def test_turn_notices_receipt_changes() -> None:
     assert not Turn("", _pending(), _pending()).receipt_changed
     assert Turn("", _pending(), _pending(version=1)).receipt_changed
     assert Turn("", _pending(), None).receipt_changed
+
+
+@pytest.mark.parametrize(
+    ("said", "item"),
+    [
+        ("¿tengo huevos?", "huevos"),
+        ("¿Me quedan yogures?", "yogures"),
+        ("hay leche en la nevera?", "leche"),
+        ("¿quedan tomates?", "tomates"),
+        ("¿tengo que comprar algo?", None),
+        ("he comprado huevos", None),
+        ("¿qué caduca esta semana?", None),
+    ],
+)
+def test_stock_question_finds_the_product_asked_about(said: str, item: str | None) -> None:
+    assert stock_question(said) == item
