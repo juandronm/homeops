@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, NotRequired, TypedDict
+from uuid import uuid4
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
@@ -365,6 +366,21 @@ def _needs_tool(reply: AIMessage, messages: list[AnyMessage]) -> bool:
     return not reply.tool_calls and not _tools_ran_this_turn(messages)
 
 
+# «¿tengo huevos?», «¿me quedan yogures?», «¿hay leche en la nevera?»; not «¿tengo que
+# comprar algo?». Only used when the model, asked twice, still called no tool.
+_STOCK_QUESTION = re.compile(
+    r"^¿?\s*(?:tengo|tenemos|(?:me|nos)\s+quedan?|quedan?|hay)\s+(?!que\b)"
+    r"(?P<name>[^¿?]+?)(?:\s+en\s+(?:la|el|los|las)\s+\w+)?\s*\?*$",
+    re.I,
+)
+
+
+def stock_question(said: str) -> str | None:
+    """The product a plain «¿tengo X?» asks about, or None."""
+    match = _STOCK_QUESTION.match(said.strip())
+    return match["name"] if match else None
+
+
 # ------------------------------------------------------------ grounding
 # The small model adds details nobody said (a storage place, an expiry date) and
 # writes "all of it" as quantity 0. Arguments are checked against the user's words.
@@ -508,6 +524,13 @@ class InventoryAgent:
                 # The small model sometimes "does" things without calling a tool
                 logger.info("no tool call behind %r: asking again", reply.text)
                 reply = llm.invoke([*prompt, reply, HumanMessage(NO_TOOL_NUDGE)])
+            item = stock_question(_last_user_text(state["messages"]))
+            if item and isinstance(reply, AIMessage) and _needs_tool(reply, state["messages"]):
+                # Still nothing: with a receipt waiting, qwen3:8b answers «¿tengo
+                # huevos?» from the receipt («no tienes»), so look it up for it
+                logger.info("stock question %r without a tool: listing %r", reply.text, item)
+                lookup = {"name": "list_pantry", "args": {"name": item}, "type": "tool_call"}
+                reply = AIMessage("", tool_calls=[lookup | {"id": f"stock_{uuid4().hex}"}])
             return {"messages": [reply]}
 
         def tools(state: State, runtime: Runtime[Context]) -> dict[str, Any]:
