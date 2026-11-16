@@ -29,3 +29,6 @@ Thumbs.db
 
 # LangGraph dev server state (runs, Studio chats)
 .langgraph_api/
+
+# Written by scripts/seed_demo.py
+demo_receipt.jpg
