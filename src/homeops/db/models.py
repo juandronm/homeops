@@ -251,6 +251,24 @@ class Budget(TimestampMixin, Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # euros
 
 
+class Chore(TimestampMixin, Base):
+    """A recurring home task («cambiar el filtro de la campana cada 3 meses»).
+
+    It comes back `every_days` after the day it was last done (tools/chores.py).
+    """
+
+    __tablename__ = "chores"
+    __table_args__ = (CheckConstraint("every_days > 0", name="every_days_positive"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    household_id: Mapped[int] = mapped_column(
+        ForeignKey("households.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    every_days: Mapped[int]
+    next_due: Mapped[date]
+
+
 class JobRun(Base):
     """When each scheduled job last ran, so a run missed while the bot was off is caught up."""
 

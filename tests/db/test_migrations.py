@@ -19,6 +19,7 @@ TABLES = {
     "carts",
     "expenses",
     "budgets",
+    "chores",
 }
 
 
