@@ -543,7 +543,9 @@ homeops/
   - Three members (Javier: shellfish, Lucas: nuts, dislikes broccoli), 11 pantry items of which 5 expire in the next 4 days, a 300 € month with 290 € already spent (any cart goes over: warning + cheaper alternative), a 60 € meat budget already passed, and last month's receipts for `/informe`
   - Linked to the first `TELEGRAM_ALLOWED_USERS` id, so the bot finds it; the script prints how to start the bot on it
   - `PRICE_PROVIDER=mock` prices carts on the invented two-store catalogue (Mercadona and Dia, fixed prices, so a cart can split); the daily Mercadona sync is skipped then
-- [ ] Demo video / GIF of the full flow (receipt → plan → cart → budget)
+- [x] Demo video / GIF of the full flow (receipt → plan → cart → budget), recorded on the seeded demo household
+
+  ![HomeOps demo in Telegram: receipt, weekly plan, cart, budget](docs/demo.gif)
 - [ ] Architecture write-up / blog post, with eval results
 - [ ] Stretch: ⚡ Energy & utilities agent (bill parsing, PVPC hourly price tips for Spain)
 - [ ] Stretch: 🔧 Maintenance scheduler agent (recurring tasks, reminders)

@@ -7,6 +7,7 @@ repos:
       - id: check-yaml
       - id: check-toml
       - id: check-added-large-files
+        exclude: ^docs/demo\.gif$  # the README demo; a 22 s GIF can't fit 500 KB
       - id: detect-private-key
 
   - repo: local
