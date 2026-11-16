@@ -66,21 +66,19 @@ Running a home means tracking what's in the fridge, what expires soon, what to c
 
 ```mermaid
 flowchart TD
-    U[👤 Household members<br/>Telegram] -->|messages, receipt photos,<br/>button taps| BOT[Telegram Bot<br/>python-telegram-bot]
-    BOT --> API[FastAPI<br/>webhook + REST]
-    SCHED[⏰ APScheduler<br/>daily / weekly jobs] --> API
+    U[👤 Household members<br/>Telegram] -->|messages, receipt photos,<br/>button taps| BOT[Telegram bot<br/>python-telegram-bot, long polling]
+    SCHED[⏰ JobQueue in the bot<br/>daily / weekly jobs] --> BOT
 
-    API --> SUP{{"HomeOps COO<br/>(LangGraph supervisor)"}}
+    BOT --> SUP{{"HomeOps COO<br/>(LangGraph supervisor)"}}
 
     SUP --> INV[📦 Inventory &<br/>Pantry Agent]
-    SUP --> MEAL[🥗 Meal Planner &<br/>Nutrition Agent]
-    SUP --> PROC[🛒 Procurement &<br/>Price Agent]
+    SUP --> MEAL[🥗 Meals &<br/>Shopping Agent]
     SUP --> FIN[💶 Finance &<br/>Budget Agent]
 
     INV --> T1[Pantry tools<br/>Receipt parser]
-    MEAL --> T2[Recipe / nutrition tools]
-    PROC --> T3[PriceProvider adapters<br/>Mercadona · Mock · …]
-    FIN --> T4[Expense & budget tools]
+    MEAL --> T2[Profiles · meal plans<br/>Cart optimiser]
+    T2 --> T3[PriceProvider adapters<br/>Mercadona · Mock]
+    FIN --> T4[Budget & report tools]
 
     T1 & T2 & T3 & T4 --> DB[(PostgreSQL<br/>+ pgvector)]
     SUP -. checkpoints .-> DB
@@ -88,19 +86,22 @@ flowchart TD
     subgraph LOCAL[Local model server · RTX 4060 8 GB]
         LLM[Ollama<br/>qwen3:8b · qwen2.5vl:7b · bge-m3 on CPU]
     end
-    INV & MEAL & PROC & FIN & SUP -.-> LLM
+    INV & MEAL & FIN & SUP -.-> LLM
 
     SUP -. traces .-> LF[Langfuse<br/>self-hosted]
 ```
 
 ### How it works
 
-- **Supervisor + specialists.** A LangGraph supervisor node (the "COO") reads each request and routes it to one or more specialist agents. Agents can hand work to each other through the supervisor. For example, Meal Planner → Procurement → Finance for "plan my week and order what's missing".
-- **Shared typed state.** All agents read and write a `HouseholdState` (Pydantic / `TypedDict`) holding the current request, pantry snapshot, draft plan, draft cart, budget status and pending approvals.
-- **Durable conversations.** A Postgres checkpointer persists graph state per chat thread, so conversations survive restarts and can pause for days.
-- **Human-in-the-loop.** Anything that spends money or changes the budget triggers a LangGraph `interrupt()`. The user gets Telegram inline buttons (✅ Approve / ✏️ Edit / ❌ Reject) and the graph resumes from the answer.
-- **Proactivity.** APScheduler jobs start graph runs on a schedule (expiry scan, weekly plan, budget digest) and post the results to the household chat.
-- **LLM for language, code for maths.** Models handle understanding, extraction and planning. Cart optimisation, unit-price comparison and budget arithmetic are deterministic Python.
+- **One process.** The bot uses long polling, so there is no web server and no public URL. Scheduled jobs run inside it.
+- **Supervisor + specialists.** Each message goes `supervisor → inventory | meals | finance`. The supervisor is one structured-output call; it knows which agent answered last, so follow-ups («¿y mañana?») stay with it. Each specialist is a LangGraph subgraph with a few tools. Pricing the shopping list is part of the meals agent, so «planifica la semana» and «prepara la compra» are one conversation; every cart is checked against the budget by Finance's code before it is shown.
+- **Shared typed state.** A `HouseholdState` (`TypedDict`, `src/homeops/graph/state.py`) holds the messages, the agent that answered last, and any receipt or cart waiting for approval.
+- **Durable conversations.** A Postgres checkpointer saves that state per chat, so conversations survive restarts and can wait for days.
+- **Human-in-the-loop.** A receipt or cart waits in the saved state with ✅ / ❌ buttons (a plain field rather than LangGraph's `interrupt()`, which turned out simpler). It can be corrected in chat («quita el 3») until someone approves it. Nothing is ever bought.
+- **Proactivity.** python-telegram-bot's JobQueue (APScheduler underneath) runs the expiry alert, low-stock reminder, Sunday plan + cart, budget digest and price sync, and posts to the household chat.
+- **LLM for language, code for maths.** Models handle understanding, extraction and planning. Cart optimisation, unit prices, budget arithmetic and every reply about money are plain Python.
+
+The full design write-up, with eval results and what didn't work: [docs/architecture.md](docs/architecture.md).
 
 ---
 
@@ -108,11 +109,12 @@ flowchart TD
 
 | Agent | Responsibility | Tools | Outputs |
 | --- | --- | --- | --- |
-| **HomeOps COO** (supervisor) | Understand intent, route to specialists, combine answers, request approvals | `route`, `ask_user_approval` | Final reply to user, task hand-offs |
-| **📦 Inventory & Pantry** | Keep an accurate pantry with expiry dates and usage patterns | `parse_receipt_image`, `add_items`, `consume_item`, `remove_item`, `list_pantry`, `get_expiring(days)`, `estimate_expiry`, `low_stock_report` | Updated pantry, expiry alerts, low-stock list |
-| **🥗 Meal Planner & Nutrition** | Weekly plans that minimise waste and meet dietary goals | `get_expiring`, `get_member_profiles`, `search_recipes`, `compute_nutrition`, `save_meal_plan` | Meal plan, recipes, shopping-list delta |
-| **🛒 Procurement & Price** | Turn a shopping list into the cheapest acceptable cart | `search_products(store, query)`, `match_product` (pgvector), `get_price_history`, `suggest_substitutes`, `optimise_cart` | Priced cart per store, substitutions, savings report |
-| **💶 Finance & Budget** | Track spending vs budget and push back when needed | `log_expense`, `categorise`, `get_budget_status`, `forecast_month`, `check_cart_against_budget` | Budget status, warnings, monthly report, suggestions |
+| **HomeOps COO** (supervisor) | Pick the agent for each message | none: one structured call returning a `Route` | The agent that answers |
+| **📦 Inventory & Pantry** | Keep an accurate pantry with expiry dates; read receipts | `add_items`, `consume_item`, `remove_item`, `list_pantry`, `get_expiring`; while a receipt waits: `receipt_remove_line`, `receipt_update_line`, `receipt_add_line`, `receipt_confirm`, `receipt_cancel` | Updated pantry, receipt drafts, answers about stock |
+| **🥗 Meals & Shopping** | Plans that use expiring food and respect every allergy; price the shopping list | `get_member_profiles`, `set_member_profile`, `plan_week`, `get_meal_plan`, `get_shopping_list`, `price_shopping_list`; while a cart waits: `cart_remove_line`, `cart_confirm`, `cart_cancel` | Weekly plan, shopping list, priced cart with savings and budget warning |
+| **💶 Finance & Budget** | Track spending against the budget | `set_budget`, `get_budget_status`, `get_monthly_report` | Budget status, month-end forecast, monthly report |
+
+Receipt photos, expiry alerts and low-stock reminders are handled by code in the bot, not by a model's tool call.
 
 ### Agent details
 
@@ -189,14 +191,13 @@ OLLAMA_KEEP_ALIVE=30m          # keep qwen3:8b warm between messages
 | Layer | Choice |
 | --- | --- |
 | Language & tooling | Python 3.12, [uv](https://github.com/astral-sh/uv), ruff, mypy |
-| Agent orchestration | LangGraph (supervisor graph, checkpointer, `interrupt()`) |
+| Agent orchestration | LangGraph (supervisor graph, subgraph per agent, Postgres checkpointer) |
 | LLM client | `langchain-openai` → Ollama (OpenAI-compatible) |
 | Models | `qwen3:8b`, `qwen2.5vl:7b`, `bge-m3` (see above) |
-| API | FastAPI |
-| Chat interface | Telegram via `python-telegram-bot` |
+| Chat interface | Telegram via `python-telegram-bot` (long polling, no public URL) |
 | Database | PostgreSQL 16 + SQLAlchemy 2 + Alembic |
 | Vector search | pgvector |
-| Scheduling | APScheduler |
+| Scheduling | python-telegram-bot's JobQueue (APScheduler underneath) |
 | Validation | Pydantic v2 |
 | Observability | Langfuse (self-hosted), structured logging |
 | Testing & evals | pytest, custom eval harness |
@@ -210,30 +211,30 @@ OLLAMA_KEEP_ALIVE=30m          # keep qwen3:8b warm between messages
 erDiagram
     HOUSEHOLD ||--o{ MEMBER : has
     HOUSEHOLD ||--o{ PANTRY_ITEM : stocks
+    HOUSEHOLD ||--o{ PURCHASE : bought
     HOUSEHOLD ||--o{ MEAL_PLAN : plans
-    HOUSEHOLD ||--o{ SHOPPING_LIST : needs
-    HOUSEHOLD ||--o{ CART : orders
+    HOUSEHOLD ||--o{ CART : approves
     HOUSEHOLD ||--o{ EXPENSE : spends
     HOUSEHOLD ||--o{ BUDGET : limits
     PRODUCT ||--o{ PRICE_SNAPSHOT : priced
     PRODUCT ||--o{ PANTRY_ITEM : instance_of
-    SHOPPING_LIST ||--o{ CART : fulfilled_by
-    CART ||--o| EXPENSE : becomes
 ```
 
 | Table | Key fields |
 | --- | --- |
-| `households` | id, name, currency, telegram_chat_id, timezone |
+| `households` | id, name, currency, timezone, telegram_chat_id, quiet_from, quiet_until, muted |
 | `members` | id, household_id, name, telegram_user_id, diet, allergies, dislikes, macro_targets |
 | `products` | id, store, external_id, name, brand, category, unit, unit_size, embedding (vector) |
-| `price_snapshots` | product_id, price, unit_price, promo, captured_at |
-| `pantry_items` | id, household_id, product_id?, name, qty, unit, location, purchased_at, expires_at, expiry_estimated |
+| `price_snapshots` | product_id, price (per pack), captured_at (one per product per sync) |
+| `pantry_items` | id, household_id, product_id?, name, quantity, unit, location, purchased_at, expires_at, expiry_estimated |
 | `purchases` | id, household_id, name, quantity, unit, bought_on (every pantry add, kept after the pack is used up) |
-| `meal_plans` | id, household_id, week_start, meals (JSON), nutrition_summary |
-| `shopping_lists` | id, household_id, items (JSON), source (plan / low-stock / manual) |
-| `carts` | id, shopping_list_id, store_breakdown (JSON), total, savings, status |
-| `expenses` | id, household_id, amount, category, store, date, source (receipt / cart) |
-| `budgets` | id, household_id, month, category, limit |
+| `meal_plans` | id, household_id, week_start, days (JSON: lunch and dinner with ingredients) |
+| `carts` | id, household_id, lines (JSON), total, savings (approved carts: planned, not spent) |
+| `expenses` | id, household_id, amount, store, spent_on, by_category (JSON; one row per confirmed receipt) |
+| `budgets` | id, household_id, month, category (none = whole month), amount |
+| `job_runs` | name, ran_at (so missed scheduled jobs are caught up) |
+
+The shopping list isn't stored: it is worked out from the plan's remaining days and the current pantry each time.
 
 ---
 
@@ -250,23 +251,22 @@ homeops/
 │   ├── config.py              # settings (pydantic-settings)
 │   ├── studio.py              # the graph as LangGraph Studio loads it
 │   ├── llm/                   # OpenAI-compatible client, structured-output helpers
-│   ├── graph/                 # LangGraph: state, supervisor, routing, approvals
+│   ├── graph/                 # LangGraph: shared state, supervisor and routing
 │   ├── agents/
-│   │   ├── inventory.py
-│   │   ├── meal_planner.py
-│   │   ├── procurement.py
-│   │   └── finance.py
-│   ├── tools/                 # tool functions exposed to agents
+│   │   ├── inventory.py       # pantry and receipt corrections
+│   │   ├── meals.py           # profiles, plans, shopping list, cart
+│   │   └── finance.py         # budgets, status, reports
+│   ├── tools/                 # what the agents' tools do: plain Python
 │   ├── providers/             # PriceProvider interface + mercadona / mock / …
-│   ├── vision/                # receipt parsing (VL model + OCR fallback)
+│   ├── vision/                # receipt parsing (vision model + code checks)
 │   ├── optimisation/          # deterministic cart optimiser, unit-price logic
 │   ├── db/                    # SQLAlchemy models, repositories, Alembic migrations
 │   ├── data/
 │   │   └── shelf_life.csv     # curated shelf life per category (fridge / freezer / pantry)
-│   ├── bot/                   # Telegram handlers, inline keyboards
-│   ├── api/                   # FastAPI app, webhook
-│   └── scheduler/             # proactive jobs
+│   └── bot/                   # Telegram handlers, buttons, scheduled jobs, households
+├── docs/                      # architecture write-up, demo GIF, dashboard screenshot
 ├── evals/
+│   ├── benchmarks/            # one benchmark per agent / model
 │   ├── datasets/              # receipts, routing prompts, planning scenarios
 │   └── run_evals.py
 ├── scripts/
@@ -546,7 +546,7 @@ homeops/
 - [x] Demo video / GIF of the full flow (receipt → plan → cart → budget), recorded on the seeded demo household
 
   ![HomeOps demo in Telegram: receipt, weekly plan, cart, budget](docs/demo.gif)
-- [ ] Architecture write-up / blog post, with eval results
+- [x] Architecture write-up / blog post, with eval results: [docs/architecture.md](docs/architecture.md)
 - [ ] Stretch: ⚡ Energy & utilities agent (bill parsing, PVPC hourly price tips for Spain)
 - [ ] Stretch: 🔧 Maintenance scheduler agent (recurring tasks, reminders)
 - [ ] Stretch: more Spanish stores, WhatsApp channel, lightweight web dashboard
@@ -562,7 +562,7 @@ homeops/
 | **8 GB VRAM limit** | One text model (`qwen3:8b`) for all agents; vision model loaded on demand; embeddings on CPU; 8k context cap; `OLLAMA_MAX_LOADED_MODELS=2` (text model + CPU embeddings); every model configurable via `.env` |
 | **Latency of local models** | Keep `qwen3:8b` warm; batch receipt parsing; cache product matches and price lookups; long jobs run in the background with Telegram progress messages |
 | **Laptop not always on** | Scheduled jobs catch up on missed runs at startup; later option: move to a small always-on PC / home server |
-| **Spending money autonomously** | Never. Every cart / budget change needs explicit human approval via `interrupt()` |
+| **Spending money autonomously** | Never. Nothing is bought; every receipt and cart waits for a ✅ in chat, and budgets are only set from amounts the user wrote |
 | **Untrusted inputs (receipts, web data)** | Treated as data only; structured extraction; no tool calls triggered directly from extracted text |
 | **Privacy** | Fully local: models, database and tracing (self-hosted Langfuse). No household data leaves the machine |
 
@@ -583,7 +583,7 @@ homeops/
 
 ## Getting started
 
-> Phases 0–5 are done: the Telegram bot (6b) runs the pantry, meal plans, priced carts, the budget and the scheduled messages. Phase 6 (evals and hardening) is done.
+> Phases 0–6 are done: the Telegram bot (6b) runs the pantry, meal plans, priced carts, the budget and the scheduled messages, with evals and hardening. Phase 7 has the demo household (8), the demo GIF and the write-up; the stretch goals are left.
 
 ```bash
 # 1. Clone and install
