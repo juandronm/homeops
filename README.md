@@ -542,6 +542,7 @@ homeops/
   - Its own database (`homeops_demo`, rebuilt from the migrations on every run), so the demo never touches the family's data
   - Three members (Javier: shellfish, Lucas: nuts, dislikes broccoli), 11 pantry items of which 5 expire in the next 4 days, a 300 € month with 290 € already spent (any cart goes over: warning + cheaper alternative), a 60 € meat budget already passed, and last month's receipts for `/informe`
   - Linked to the first `TELEGRAM_ALLOWED_USERS` id, so the bot finds it; the script prints how to start the bot on it
+  - Writes `demo_receipt.jpg`, a synthetic Mercadona receipt dated today, to send as the demo's photo: an old receipt's items count from its printed date and show up as long expired
   - `PRICE_PROVIDER=mock` prices carts on the invented two-store catalogue (Mercadona and Dia, fixed prices, so a cart can split); the daily Mercadona sync is skipped then
 - [x] Demo video / GIF of the full flow (receipt → plan → cart → budget), recorded on the seeded demo household
 

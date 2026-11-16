@@ -10,23 +10,32 @@ The household: three members with allergies, a pantry where five things expire i
 next 4 days, a 300 € budget for this month that is already almost spent (so the first
 cart gets the over-budget warning and a cheaper alternative), and last month's receipts
 for the report. It is linked to the first TELEGRAM_ALLOWED_USERS id, so the bot finds it.
+
+It also writes `demo_receipt.jpg` (git-ignored): a synthetic Mercadona receipt dated today,
+to send to the bot. An old real receipt works too, but its items count from the printed
+date, so they show up as long expired.
 """
 
+import dataclasses
+import random
 import sys
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from evals.synth_receipts import Receipt, draw, make_receipt, render_text
 from homeops.config import get_settings
 from homeops.db.models import Expense, Household, Location, Member, Unit
 from homeops.tools.finance import SetBudgetArgs, set_budget
 from homeops.tools.pantry import AddItemsArgs, NewItem, add_items
 
 NAME = "Demo"
+RECEIPT = Path("demo_receipt.jpg")
 
 # (name, quantity, unit, where, days until it expires)
 PANTRY: list[tuple[str, float, Unit, Location, int]] = [
@@ -75,6 +84,12 @@ def _expenses(
             spent_on=spent_on,
             by_category=parts,
         )
+
+
+def receipt_for(when: datetime) -> Receipt:
+    """The same clean Mercadona receipt every run, printed at `when`."""
+    receipt = make_receipt(1, random.Random(7), "mercadona", photo=False)
+    return dataclasses.replace(receipt, when=when.isoformat(timespec="minutes"))
 
 
 def seed(session: Session, today: date, telegram_user: int | None) -> int:
@@ -126,15 +141,18 @@ def main() -> int:
     recreate_database(url)
     command.upgrade(alembic_config(url), "head")
     engine = create_engine(url)
+    now = datetime.now(ZoneInfo("Europe/Madrid"))
     with Session(engine) as session, session.begin():
-        seed(session, datetime.now(ZoneInfo("Europe/Madrid")).date(), users[0] if users else None)
+        seed(session, now.date(), users[0] if users else None)
     engine.dispose()
+    draw(render_text(receipt_for(now - timedelta(hours=1)))).save(RECEIPT, quality=88)
 
     demo_url = url.render_as_string(hide_password=False)
     print("Demo household ready. Start the bot on it (PowerShell):\n")
     print(f'  $env:DATABASE_URL="{demo_url}"; $env:PRICE_PROVIDER="mock"')
     print("  uv run python -m homeops.bot")
-    print("\nThen try: «¿qué caduca esta semana?», «planifica la semana», «prepara la compra»,")
+    print(f"\nSend {RECEIPT.resolve()} as a photo: a receipt dated today.")
+    print("Then try: «¿qué caduca esta semana?», «planifica la semana», «prepara la compra»,")
     print("«¿cómo voy de presupuesto?», /informe. Close the terminal to go back to your own data.")
     if not users:
         print("\nTELEGRAM_ALLOWED_USERS is empty: the household is not linked to any chat.")
