@@ -97,15 +97,30 @@ Latency: routing 0.28 s per message (median), finance 0.61 s, inventory 1.45 s, 
 
 ## 5. What didn't work, and the trade-offs
 
-<!-- outline -->
-- Meal plans: 25% shown no plan after the allergy retries; repeated dishes (3.3 per plan; judge mean 3.5)
-- Receipts: «PATATA 3KG» bags misread; only 33% of receipts fully right, so the confirm-and-correct step stays
-- Product matching misses (plantain for «plátanos»), bge-m3 being weak on one-word items, the word-match-first fix
-- Latency: ~50 s per plan, ~19 s per receipt plus the model swap
-- Known gaps: no quantities on the shopping list, held quiet-hours messages lost on restart, item names not merged («leche» vs «Leche entera»)
+**Safe meal plans, but not always a plan.** The allergy check never let an unsafe plan through (12 of 12 shown plans were clean), but 4 of 16 households got no plan at all: both gluten-free households, the fish allergy and one household with several allergies were still breaking a rule after two retries. Refusing is the right failure for allergies, but it is still a failure. Variety is the other weak spot: plans repeat about 3.3 dishes, and the local judge model scores them 3.5 out of 5, usually for that reason. A plan with repeats is sent back once; sending it back again would cost another ~50 s.
+
+**Receipts are read well, not perfectly.** The vision model finds 99.3% of lines and invents none, but only a third of receipts come out with every line right. The most common miss is weighed bags like «PATATA 3KG», read as a different weight (8 of 24). That's why nothing reaches the pantry until the user confirms the list, and why code marks doubtful lines with ❓ instead of trusting the model. An OCR fallback was planned, but on synthetic receipts the vision model already finds every line, so it waits for real receipts that show the need.
+
+**Embeddings alone weren't enough for product matching.** bge-m3 is weak on one-word items: «arroz» found chorizo. Candidates now come from names that contain the item's words first, then the closest by meaning, and `qwen3:8b` picks one. Two misses remain in 30: «plátanos» picked a plantain (Plátano macho) over Plátano de Canarias, and «merluza» picked nothing although «Porciones de merluza» was offered.
+
+**Local means slow in places.** A message takes about a second, but a weekly plan takes ~50 s and a receipt ~19 s plus ~9 s to load the vision model. The 8 GB card can't hold both models at once, so every photo pays that swap, and the text model pays it again on the next message (~6 s). On this hardware that's the price of keeping everything local.
+
+**One process keeps things simple.** Long polling, an in-process scheduler and no web server mean one command starts everything and nothing is exposed to the internet. The cost: the rate limiter and messages held during quiet hours live in memory, so a restart before the quiet hours end drops a held message.
+
+**Known gaps:**
+
+- The shopping list has names but no quantities, so each item is priced as one pack.
+- Low-stock reminders count names as written: «leche» typed in chat and «Leche entera» from a receipt are two items.
+- A store with nothing that fits an item lists it as not found; there are no category swaps («pasta» was not found in the demo cart).
+- Only Mercadona is priced live; promos and price history are not used yet.
+- A cart line can be removed in chat, but not swapped for another product.
 
 ## 6. What's next
 
-<!-- outline -->
-- Stretch goals from the roadmap (energy and PVPC prices, maintenance reminders, more stores, WhatsApp, a web dashboard)
-- What a 24 GB GPU would change (`qwen3:14b`, both models loaded at once, vLLM)
+The roadmap's stretch goals build on the same pieces:
+
+- **Energy and utilities:** reading electricity bills with the same receipt pipeline, and tips from Spain's hourly PVPC electricity price.
+- **Home maintenance:** recurring tasks and reminders, using the scheduler and quiet hours that already exist.
+- **More stores and channels:** Carrefour, Dia, Lidl and Alcampo behind the `PriceProvider` interface, a WhatsApp channel, and a small web dashboard.
+
+Hardware would change the picture more than any of these. With 24 GB or more of VRAM, `qwen3:14b` or larger could run the agents and stay loaded next to the vision model, which removes the swap. vLLM on Linux would also become an option, and because it serves the same OpenAI-compatible API, it would need a config change, not a code change. The bigger model would likely help most where `qwen3:8b` is weakest today: dish variety and plans for households with several allergies. The code checks in section 3 would stay either way: they are cheap, and a bigger model still makes mistakes.
